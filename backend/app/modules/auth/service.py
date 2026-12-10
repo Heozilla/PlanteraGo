@@ -1,0 +1,150 @@
+"""Accounts and tokens: register, login, refresh rotation with reuse detection, logout."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    hash_token,
+    new_refresh_token,
+    verify_password,
+)
+from app.models import RefreshToken, User
+from app.modules.auth.schemas import TokenPair
+from app.modules.users.schemas import to_me
+
+# Verified against when the email is unknown, so response time does not reveal registered emails.
+_DUMMY_HASH = hash_password("not-a-real-password")
+
+
+def _invalid_credentials() -> AppError:
+    return AppError("invalid_credentials", "Email hoặc mật khẩu không đúng", 401)
+
+
+INVALID_REFRESH_MESSAGE = "Phiên đăng nhập không còn hiệu lực, vui lòng đăng nhập lại"
+
+
+def _invalid_refresh() -> AppError:
+    return AppError("invalid_refresh", INVALID_REFRESH_MESSAGE, 401)
+
+
+async def issue_token_pair(
+    session: AsyncSession,
+    user: User,
+    settings: Settings,
+    *,
+    family_id: uuid.UUID | None = None,
+    device_label: str | None = None,
+) -> tuple[TokenPair, RefreshToken]:
+    """Create a refresh token row (not committed) and the matching token pair."""
+    now = datetime.now(UTC)
+    raw = new_refresh_token()
+    row = RefreshToken(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        family_id=family_id or uuid.uuid4(),
+        token_hash=hash_token(raw),
+        device_label=device_label,
+        expires_at=now + timedelta(days=settings.refresh_token_days),
+        created_at=now,
+    )
+    session.add(row)
+    lifetime = timedelta(minutes=settings.access_token_minutes)
+    access = create_access_token(user.id, settings.jwt_secret.get_secret_value(), lifetime)
+    pair = TokenPair(
+        access_token=access,
+        refresh_token=raw,
+        expires_in=int(lifetime.total_seconds()),
+        user=to_me(user),
+    )
+    return pair, row
+
+
+async def register(
+    session: AsyncSession, settings: Settings, *, email: str, password: str, display_name: str
+) -> TokenPair:
+    exists = await session.scalar(select(User.id).where(User.email == email))
+    if exists is not None:
+        raise AppError("email_taken", "Email này đã được đăng ký", 409)
+    user = User(email=email, password_hash=hash_password(password), display_name=display_name)
+    session.add(user)
+    await session.flush()
+    pair, _ = await issue_token_pair(session, user, settings)
+    await session.commit()
+    return pair
+
+
+async def login(
+    session: AsyncSession, settings: Settings, *, email: str, password: str
+) -> TokenPair:
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is None or user.password_hash is None:
+        verify_password(password, _DUMMY_HASH)
+        raise _invalid_credentials()
+    if not verify_password(password, user.password_hash):
+        raise _invalid_credentials()
+    pair, _ = await issue_token_pair(session, user, settings)
+    await session.commit()
+    return pair
+
+
+async def rotate_refresh(session: AsyncSession, settings: Settings, raw: str) -> TokenPair:
+    now = datetime.now(UTC)
+    row = await session.scalar(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw)).with_for_update()
+    )
+    if row is None:
+        raise _invalid_refresh()
+    if row.revoked_at is not None:
+        # Reuse of a rotated/revoked token: assume theft, kill the whole family.
+        await _revoke_family(session, row.family_id, now)
+        await session.commit()
+        raise _invalid_refresh()
+    if row.expires_at <= now:
+        raise _invalid_refresh()
+    user = await session.get(User, row.user_id)
+    if user is None:
+        raise _invalid_refresh()
+    pair, new_row = await issue_token_pair(
+        session, user, settings, family_id=row.family_id, device_label=row.device_label
+    )
+    row.revoked_at = now
+    row.replaced_by_id = new_row.id
+    await session.commit()
+    return pair
+
+
+async def logout(session: AsyncSession, user: User, raw: str) -> None:
+    await session.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.token_hash == hash_token(raw),
+            RefreshToken.user_id == user.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=datetime.now(UTC))
+    )
+    await session.commit()
+
+
+async def revoke_all_refresh(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Revoke every live refresh token of a user (caller commits)."""
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+
+
+async def _revoke_family(session: AsyncSession, family_id: uuid.UUID, now: datetime) -> None:
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
