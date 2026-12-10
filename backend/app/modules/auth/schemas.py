@@ -38,6 +38,20 @@ class PasswordChangeIn(BaseModel):
     new_password: Password
 
 
+class ForgotIn(BaseModel):
+    email: Email
+
+
+class ResetIn(BaseModel):
+    email: Email
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: Password
+
+
+class Accepted(BaseModel):
+    message: str
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
