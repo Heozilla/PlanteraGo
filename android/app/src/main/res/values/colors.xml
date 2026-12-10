@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PlanteraGo brand (from the logo tile) -->
+    <color name="brand_sky">#1AA6FF</color>
+    <color name="brand_blue">#0066FA</color>
+    <color name="brand_deep">#0044F2</color>
+    <!-- Android 12+ splash only allows a solid colour: the gradient's middle -->
+    <color name="splash_background">#0066FA</color>
+</resources>
