@@ -4,7 +4,15 @@ from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser, client_ip
 from app.modules.auth import service
-from app.modules.auth.schemas import LoginIn, RefreshIn, RegisterIn, TokenPair
+from app.modules.auth.google import Verifier
+from app.modules.auth.schemas import (
+    GoogleIn,
+    LoginIn,
+    PasswordChangeIn,
+    RefreshIn,
+    RegisterIn,
+    TokenPair,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -27,6 +35,31 @@ async def login(body: LoginIn, request: Request, session: DbSession) -> TokenPai
     return await service.login(
         session, request.app.state.settings, email=body.email, password=body.password
     )
+
+
+@router.post("/google")
+async def google(
+    body: GoogleIn, request: Request, session: DbSession, verifier: Verifier
+) -> TokenPair:
+    await rate_limit.hit(session, f"google:ip:{client_ip(request)}", limit=10, window_seconds=60)
+    return await service.google_sign_in(
+        session, request.app.state.settings, verifier, body.id_token
+    )
+
+
+@router.post("/password/change", status_code=204)
+async def change_password(
+    body: PasswordChangeIn, request: Request, user: CurrentUser, session: DbSession
+) -> Response:
+    await rate_limit.hit(session, f"password_change:user:{user.id}", limit=5, window_seconds=60)
+    await service.change_password(
+        session,
+        user,
+        current_password=body.current_password,
+        new_password=body.new_password,
+        keep_session_id=getattr(request.state, "session_id", None),
+    )
+    return Response(status_code=204)
 
 
 @router.post("/refresh")

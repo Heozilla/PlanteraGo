@@ -16,6 +16,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models import RefreshToken, User
+from app.modules.auth.google import GoogleIdentity, GoogleVerifier, InvalidGoogleToken
 from app.modules.auth.schemas import TokenPair
 from app.modules.users.schemas import to_me
 
@@ -45,10 +46,11 @@ async def issue_token_pair(
     """Create a refresh token row (not committed) and the matching token pair."""
     now = datetime.now(UTC)
     raw = new_refresh_token()
+    family_id = family_id or uuid.uuid4()
     row = RefreshToken(
         id=uuid.uuid4(),
         user_id=user.id,
-        family_id=family_id or uuid.uuid4(),
+        family_id=family_id,
         token_hash=hash_token(raw),
         device_label=device_label,
         expires_at=now + timedelta(days=settings.refresh_token_days),
@@ -56,7 +58,9 @@ async def issue_token_pair(
     )
     session.add(row)
     lifetime = timedelta(minutes=settings.access_token_minutes)
-    access = create_access_token(user.id, settings.jwt_secret.get_secret_value(), lifetime)
+    access = create_access_token(
+        user.id, settings.jwt_secret.get_secret_value(), lifetime, session_id=family_id
+    )
     pair = TokenPair(
         access_token=access,
         refresh_token=raw,
@@ -92,6 +96,77 @@ async def login(
     pair, _ = await issue_token_pair(session, user, settings)
     await session.commit()
     return pair
+
+
+async def google_sign_in(
+    session: AsyncSession, settings: Settings, verifier: GoogleVerifier, id_token: str
+) -> TokenPair:
+    """Sign in with a Google ID token: find by Google sub, else link by verified email,
+    else create a password-less account."""
+    try:
+        identity = await verifier.verify(id_token)
+    except InvalidGoogleToken as exc:
+        raise AppError(
+            "invalid_google_token", "Không xác thực được tài khoản Google, vui lòng thử lại", 401
+        ) from exc
+    if not identity.email_verified:
+        raise AppError(
+            "google_email_unverified", "Email của tài khoản Google này chưa được xác minh", 401
+        )
+    email = identity.email.strip().lower()
+
+    user = await session.scalar(select(User).where(User.google_sub == identity.sub))
+    if user is None:
+        user = await session.scalar(select(User).where(User.email == email).with_for_update())
+        if user is not None:
+            if user.google_sub is not None:
+                raise AppError(
+                    "google_account_conflict",
+                    "Email này đã liên kết với một tài khoản Google khác",
+                    409,
+                )
+            user.google_sub = identity.sub
+        else:
+            user = User(
+                email=email,
+                password_hash=None,
+                google_sub=identity.sub,
+                display_name=_display_name(identity),
+            )
+            session.add(user)
+        await session.flush()
+    pair, _ = await issue_token_pair(session, user, settings)
+    await session.commit()
+    return pair
+
+
+def _display_name(identity: GoogleIdentity) -> str:
+    name = (identity.name or "").strip() or identity.email.split("@", 1)[0]
+    return name[:60]
+
+
+async def change_password(
+    session: AsyncSession,
+    user: User,
+    *,
+    current_password: str | None,
+    new_password: str,
+    keep_session_id: uuid.UUID | None,
+) -> None:
+    """Change the password (or set a first one for a Google-only account) and sign out every
+    other device. `keep_session_id` is the caller's refresh-token family, which stays valid."""
+    if user.password_hash is not None and (
+        current_password is None or not verify_password(current_password, user.password_hash)
+    ):
+        raise AppError("wrong_password", "Mật khẩu hiện tại không đúng", 400)
+    user.password_hash = hash_password(new_password)
+    conditions = [RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)]
+    if keep_session_id is not None:
+        conditions.append(RefreshToken.family_id != keep_session_id)
+    await session.execute(
+        update(RefreshToken).where(*conditions).values(revoked_at=datetime.now(UTC))
+    )
+    await session.commit()
 
 
 async def rotate_refresh(session: AsyncSession, settings: Settings, raw: str) -> TokenPair:

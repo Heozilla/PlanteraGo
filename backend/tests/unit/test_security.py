@@ -7,6 +7,7 @@ import pytest
 from app.core.security import (
     TokenError,
     create_access_token,
+    decode_access_claims,
     decode_access_token,
     hash_password,
     hash_token,
@@ -33,6 +34,22 @@ def test_access_token_roundtrip() -> None:
     claims = jwt.decode(token, SECRET, algorithms=["HS256"])
     assert claims["typ"] == "access"
     assert claims["exp"] - claims["iat"] == 15 * 60
+
+
+def test_access_token_carries_session_id() -> None:
+    user_id, session_id = uuid.uuid4(), uuid.uuid4()
+    token = create_access_token(user_id, SECRET, timedelta(minutes=1), session_id=session_id)
+
+    claims = decode_access_claims(token, SECRET)
+
+    assert claims.user_id == user_id
+    assert claims.session_id == session_id
+    assert (
+        decode_access_claims(
+            create_access_token(user_id, SECRET, timedelta(minutes=1)), SECRET
+        ).session_id
+        is None
+    )
 
 
 def test_expired_access_token_raises_expired() -> None:
