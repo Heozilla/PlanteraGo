@@ -1,18 +1,27 @@
-from fastapi import APIRouter, Request, Response
+import hashlib
+import logging
+
+from fastapi import APIRouter, BackgroundTasks, Request, Response
 
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser, client_ip
 from app.modules.auth import service
+from app.modules.auth.email import EmailSender, Mailer
 from app.modules.auth.google import Verifier
 from app.modules.auth.schemas import (
+    Accepted,
+    ForgotIn,
     GoogleIn,
     LoginIn,
     PasswordChangeIn,
     RefreshIn,
     RegisterIn,
+    ResetIn,
     TokenPair,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -58,6 +67,59 @@ async def change_password(
         current_password=body.current_password,
         new_password=body.new_password,
         keep_session_id=getattr(request.state, "session_id", None),
+    )
+    return Response(status_code=204)
+
+
+FORGOT_ACCEPTED = "Nếu email này đã đăng ký, mã khôi phục sẽ được gửi tới email trong ít phút"
+RESET_SUBJECT = "Mã khôi phục mật khẩu PlanteraGo"
+
+
+@router.post("/password/forgot", status_code=202)
+async def forgot_password(
+    body: ForgotIn,
+    request: Request,
+    session: DbSession,
+    mailer: Mailer,
+    background: BackgroundTasks,
+) -> Accepted:
+    # Same limits, response and timing whether or not the email exists.
+    email_key = hashlib.sha256(body.email.encode()).hexdigest()
+    await rate_limit.hit(
+        session, f"forgot:ip:{client_ip(request)}", limit=20, window_seconds=15 * 60
+    )
+    await rate_limit.hit(session, f"forgot:email:{email_key}", limit=3, window_seconds=15 * 60)
+    code = await service.request_password_reset(session, body.email)
+    if code is not None:
+        # Sent after the response, so its duration does not reveal that the account exists.
+        background.add_task(_send_reset_code, mailer, body.email, code)
+    return Accepted(message=FORGOT_ACCEPTED)
+
+
+async def _send_reset_code(mailer: EmailSender, to: str, code: str) -> None:
+    minutes = service.RESET_CODE_MINUTES
+    text = (
+        f"Mã khôi phục mật khẩu PlanteraGo của bạn là: {code}\n\n"
+        f"Mã có hiệu lực trong {minutes} phút. "
+        "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này."
+    )
+    html = (
+        "<p>Mã khôi phục mật khẩu PlanteraGo của bạn là:</p>"
+        f'<p style="font-size:28px;font-weight:bold;letter-spacing:6px">{code}</p>'
+        f"<p>Mã có hiệu lực trong {minutes} phút. "
+        "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p>"
+    )
+    try:
+        await mailer.send(to, RESET_SUBJECT, text, html)
+    except Exception:
+        logger.exception("sending password reset email failed")
+
+
+@router.post("/password/reset", status_code=204)
+async def reset_password(body: ResetIn, request: Request, session: DbSession) -> Response:
+    await rate_limit.hit(session, f"reset:ip:{client_ip(request)}", limit=10, window_seconds=60)
+    await service.reset_password(
+        session, email=body.email, code=body.code, new_password=body.new_password
     )
     return Response(status_code=204)
 
