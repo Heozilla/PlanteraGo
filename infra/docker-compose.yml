@@ -1,0 +1,25 @@
+# Local development: PostgreSQL for the backend and its test suite.
+#   docker compose -f infra/docker-compose.yml up -d db
+name: planterago-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: planterago
+      POSTGRES_PASSWORD: planterago_dev_only
+      POSTGRES_DB: planterago
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U planterago -d planterago"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
