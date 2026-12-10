@@ -1,5 +1,7 @@
 """In-memory stand-ins for external services, used by tests instead of real network calls."""
 
+from dataclasses import dataclass
+
 from app.modules.auth.google import GoogleIdentity, InvalidGoogleToken
 
 
@@ -29,3 +31,21 @@ class FakeGoogleVerifier:
             return self.identities[id_token]
         except KeyError:
             raise InvalidGoogleToken("unknown test token") from None
+
+
+@dataclass
+class EmailMessage:
+    to: str
+    subject: str
+    text: str
+    html: str | None
+
+
+class FakeEmailSender:
+    """Records every email instead of sending it."""
+
+    def __init__(self) -> None:
+        self.sent: list[EmailMessage] = []
+
+    async def send(self, to: str, subject: str, text: str, html: str | None = None) -> None:
+        self.sent.append(EmailMessage(to=to, subject=subject, text=text, html=html))

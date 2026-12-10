@@ -71,6 +71,14 @@ class Settings(BaseSettings):
         return value.rstrip("/")
 
     @model_validator(mode="after")
+    def _email_provider_credentials(self) -> "Settings":
+        if self.email_provider == "smtp" and not self.smtp_host:
+            raise ValueError("SMTP_HOST is required when EMAIL_PROVIDER=smtp")
+        if self.email_provider == "resend" and self.resend_api_key is None:
+            raise ValueError("RESEND_API_KEY is required when EMAIL_PROVIDER=resend")
+        return self
+
+    @model_validator(mode="after")
     def _no_fakes_in_prod(self) -> "Settings":
         if self.app_env != "prod":
             return self
