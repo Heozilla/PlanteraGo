@@ -1,0 +1,105 @@
+"""Application settings, read from environment variables (and an optional .env file).
+
+Missing or invalid variables stop the app at startup with a message that names them.
+"""
+
+from typing import Any, Literal
+
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AppEnv = Literal["dev", "test", "prod"]
+
+
+class ConfigError(ValueError):
+    """Raised when the environment does not provide a valid configuration."""
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_env: AppEnv
+    database_url: str
+    app_version: str = "dev"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    timezone: str = "Asia/Ho_Chi_Minh"
+
+    # Auth
+    jwt_secret: SecretStr = Field(min_length=32)
+    access_token_minutes: int = Field(default=15, ge=1, le=60)
+    refresh_token_days: int = Field(default=30, ge=1, le=90)
+    google_client_ids: list[str] = []
+
+    # Public web (invite links, privacy, account deletion pages)
+    public_web_url: str = "http://localhost:8000"
+
+    # Providers ("fake" is for dev/test only)
+    email_provider: Literal["fake", "smtp", "resend"] = "fake"
+    storage_provider: Literal["fake", "r2"] = "fake"
+    places_provider: Literal["fake", "google"] = "fake"
+    routes_provider: Literal["fake", "google"] = "fake"
+
+    mail_from: str = "PlanteraGo <no-reply@planterago.local>"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    resend_api_key: SecretStr | None = None
+
+    r2_account_id: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: SecretStr | None = None
+    r2_bucket: str | None = None
+    r2_public_base_url: str | None = None
+
+    google_server_key: SecretStr | None = None
+
+    # Daily per-user limits on paid Google APIs (cache hits are not counted)
+    quota_places_per_day: int = Field(default=300, ge=1)
+    quota_routes_per_day: int = Field(default=100, ge=1)
+
+    @field_validator("database_url")
+    @classmethod
+    def _require_asyncpg(cls, value: str) -> str:
+        if not value.startswith("postgresql+asyncpg://"):
+            raise ValueError("must start with postgresql+asyncpg://")
+        return value
+
+    @field_validator("public_web_url")
+    @classmethod
+    def _strip_trailing_slash(cls, value: str) -> str:
+        return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def _no_fakes_in_prod(self) -> "Settings":
+        if self.app_env != "prod":
+            return self
+        fakes = [
+            name.upper()
+            for name in ("email_provider", "storage_provider", "places_provider", "routes_provider")
+            if getattr(self, name) == "fake"
+        ]
+        if fakes:
+            raise ValueError("fake providers are not allowed in prod: " + ", ".join(fakes))
+        return self
+
+
+def load_settings(**overrides: Any) -> Settings:
+    """Build Settings, turning pydantic's error into one readable ConfigError."""
+    try:
+        return Settings(**overrides)
+    except ValidationError as exc:
+        missing: list[str] = []
+        invalid: list[str] = []
+        for error in exc.errors():
+            name = ".".join(str(part) for part in error["loc"]).upper()
+            if error["type"] == "missing":
+                missing.append(name)
+            else:
+                invalid.append(f"{name} ({error['msg']})" if name else error["msg"])
+        parts = []
+        if missing:
+            parts.append("missing required environment variable(s): " + ", ".join(missing))
+        if invalid:
+            parts.append("invalid environment variable(s): " + ", ".join(invalid))
+        raise ConfigError("; ".join(parts)) from None
