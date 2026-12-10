@@ -1,5 +1,8 @@
 # Local development: PostgreSQL for the backend and its test suite.
 #   docker compose -f infra/docker-compose.yml up -d db
+# If port 5432 is taken (e.g. a local PostgreSQL install), pick another host port:
+#   $env:PLANTERAGO_DB_PORT="5433"; docker compose -f infra/docker-compose.yml up -d db
+# and point the backend at it with DATABASE_URL / TEST_DATABASE_URL.
 name: planterago-dev
 
 services:
@@ -11,7 +14,7 @@ services:
       POSTGRES_DB: planterago
       TZ: UTC
     ports:
-      - "5432:5432"
+      - "${PLANTERAGO_DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
