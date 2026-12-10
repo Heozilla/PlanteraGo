@@ -1,5 +1,8 @@
 """Accounts and tokens: register, login, refresh rotation with reuse detection, logout."""
 
+import hashlib
+import hmac
+import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -15,7 +18,7 @@ from app.core.security import (
     new_refresh_token,
     verify_password,
 )
-from app.models import RefreshToken, User
+from app.models import PasswordResetCode, RefreshToken, User
 from app.modules.auth.google import GoogleIdentity, GoogleVerifier, InvalidGoogleToken
 from app.modules.auth.schemas import TokenPair
 from app.modules.users.schemas import to_me
@@ -166,6 +169,73 @@ async def change_password(
     await session.execute(
         update(RefreshToken).where(*conditions).values(revoked_at=datetime.now(UTC))
     )
+    await session.commit()
+
+
+RESET_CODE_MINUTES = 15
+RESET_CODE_MAX_ATTEMPTS = 5
+
+
+def _reset_code_hash(code: str, user_id: uuid.UUID) -> str:
+    return hashlib.sha256(f"{code}{user_id}".encode()).hexdigest()
+
+
+def _invalid_code() -> AppError:
+    return AppError("invalid_code", "Mã khôi phục không đúng hoặc đã hết hạn", 400)
+
+
+async def request_password_reset(session: AsyncSession, email: str) -> str | None:
+    """Create a fresh 6-digit code for the account and return it, or None if there is no such
+    account. Any earlier unused code stops working."""
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is None:
+        return None
+    now = datetime.now(UTC)
+    await session.execute(
+        update(PasswordResetCode)
+        .where(PasswordResetCode.user_id == user.id, PasswordResetCode.used_at.is_(None))
+        .values(used_at=now)
+    )
+    code = f"{secrets.randbelow(10**6):06d}"
+    session.add(
+        PasswordResetCode(
+            user_id=user.id,
+            code_hash=_reset_code_hash(code, user.id),
+            expires_at=now + timedelta(minutes=RESET_CODE_MINUTES),
+            attempts=0,
+            created_at=now,
+        )
+    )
+    await session.commit()
+    return code
+
+
+async def reset_password(
+    session: AsyncSession, *, email: str, code: str, new_password: str
+) -> None:
+    """Set a new password with an emailed code and sign out every device."""
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is None:
+        raise _invalid_code()
+    now = datetime.now(UTC)
+    row = await session.scalar(
+        select(PasswordResetCode)
+        .where(PasswordResetCode.user_id == user.id, PasswordResetCode.used_at.is_(None))
+        .order_by(PasswordResetCode.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if row is None or row.expires_at <= now:
+        raise _invalid_code()
+    if row.attempts >= RESET_CODE_MAX_ATTEMPTS:
+        raise AppError("code_locked", "Bạn đã nhập sai quá nhiều lần, vui lòng yêu cầu mã mới", 400)
+    if not hmac.compare_digest(row.code_hash, _reset_code_hash(code, user.id)):
+        row.attempts += 1
+        await session.commit()
+        raise _invalid_code()
+    row.used_at = now
+    user.password_hash = hash_password(new_password)
+    await revoke_all_refresh(session, user.id)
     await session.commit()
 
 
