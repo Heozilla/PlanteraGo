@@ -1,11 +1,21 @@
 """Profile and visited provinces."""
 
-from sqlalchemy import delete, select
+import uuid
+from datetime import date
+
+from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.models import Province, User, VisitedProvince
+from app.models import (
+    Province,
+    Trip,
+    TripMember,
+    User,
+    VisitedProvince,
+    VisitedProvinceDismissal,
+)
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
@@ -44,7 +54,45 @@ async def list_provinces(session: AsyncSession) -> list[Province]:
     return list(await session.scalars(select(Province).order_by(Province.code)))
 
 
-async def list_visited(session: AsyncSession, user: User) -> list[VisitedProvince]:
+def _ended_trips_of(user_id: uuid.UUID, today: date):  # noqa: ANN202 - select()
+    """Trips the user is in that are not deleted and ended before `today`."""
+    return (
+        select(Trip.id, Trip.province_code, Trip.end_date)
+        .join(TripMember, TripMember.trip_id == Trip.id)
+        .where(
+            TripMember.user_id == user_id,
+            Trip.deleted_at.is_(None),
+            Trip.end_date < today,
+        )
+    )
+
+
+async def sync_visited_from_trips(session: AsyncSession, user_id: uuid.UUID, today: date) -> None:
+    """Add the destination province of every ended trip (source=trip), unless the user already
+    has that province or removed it before (a dismissal for that trip)."""
+    dismissed = exists().where(
+        VisitedProvinceDismissal.user_id == user_id,
+        VisitedProvinceDismissal.trip_id == Trip.id,
+    )
+    rows = await session.execute(
+        _ended_trips_of(user_id, today).where(~dismissed).order_by(Trip.end_date, Trip.id)
+    )
+    added: set[str] = set()
+    for trip_id, province_code, _ in rows:
+        if province_code in added:
+            continue  # the earliest trip to a province is the one recorded
+        added.add(province_code)
+        await session.execute(
+            insert(VisitedProvince)
+            .values(user_id=user_id, province_code=province_code, source="trip", trip_id=trip_id)
+            .on_conflict_do_nothing(index_elements=["user_id", "province_code"])
+        )
+    if added:
+        await session.commit()
+
+
+async def list_visited(session: AsyncSession, user: User, today: date) -> list[VisitedProvince]:
+    await sync_visited_from_trips(session, user.id, today)
     return list(
         await session.scalars(
             select(VisitedProvince)
@@ -70,8 +118,17 @@ async def mark_visited(session: AsyncSession, user: User, code: str) -> None:
     await session.commit()
 
 
-async def unmark_visited(session: AsyncSession, user: User, code: str) -> None:
+async def unmark_visited(session: AsyncSession, user: User, code: str, today: date) -> None:
+    """Remove a province; ended trips to it will not add it back (one dismissal per trip)."""
     await _require_province(session, code)
+    trips = await session.execute(_ended_trips_of(user.id, today).where(Trip.province_code == code))
+    trip_ids = [trip_id for trip_id, _, _ in trips]
+    if trip_ids:
+        await session.execute(
+            insert(VisitedProvinceDismissal)
+            .values([{"user_id": user.id, "trip_id": t} for t in trip_ids])
+            .on_conflict_do_nothing()
+        )
     await session.execute(
         delete(VisitedProvince).where(
             VisitedProvince.user_id == user.id, VisitedProvince.province_code == code
