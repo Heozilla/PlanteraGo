@@ -1,6 +1,6 @@
 import uuid
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
@@ -69,3 +69,9 @@ class MemberOut(BaseModel):
     avatar_url: str | None
     role: str
     joined_at: datetime
+
+
+class MemberRoleIn(BaseModel):
+    """`owner` transfers ownership: the caller becomes an editor."""
+
+    role: Literal["owner", "editor", "viewer"]
