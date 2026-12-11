@@ -20,6 +20,7 @@ from app.modules.auth.schemas import (
     ResetIn,
     TokenPair,
 )
+from app.modules.media.storage import Storage
 
 logger = logging.getLogger(__name__)
 
@@ -39,20 +40,24 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> To
 
 
 @router.post("/login")
-async def login(body: LoginIn, request: Request, session: DbSession) -> TokenPair:
+async def login(body: LoginIn, request: Request, session: DbSession, storage: Storage) -> TokenPair:
     await rate_limit.hit(session, f"login:ip:{client_ip(request)}", limit=10, window_seconds=60)
     return await service.login(
-        session, request.app.state.settings, email=body.email, password=body.password
+        session,
+        request.app.state.settings,
+        email=body.email,
+        password=body.password,
+        storage=storage,
     )
 
 
 @router.post("/google")
 async def google(
-    body: GoogleIn, request: Request, session: DbSession, verifier: Verifier
+    body: GoogleIn, request: Request, session: DbSession, verifier: Verifier, storage: Storage
 ) -> TokenPair:
     await rate_limit.hit(session, f"google:ip:{client_ip(request)}", limit=10, window_seconds=60)
     return await service.google_sign_in(
-        session, request.app.state.settings, verifier, body.id_token
+        session, request.app.state.settings, verifier, body.id_token, storage
     )
 
 
@@ -125,8 +130,12 @@ async def reset_password(body: ResetIn, request: Request, session: DbSession) ->
 
 
 @router.post("/refresh")
-async def refresh(body: RefreshIn, request: Request, session: DbSession) -> TokenPair:
-    return await service.rotate_refresh(session, request.app.state.settings, body.refresh_token)
+async def refresh(
+    body: RefreshIn, request: Request, session: DbSession, storage: Storage
+) -> TokenPair:
+    return await service.rotate_refresh(
+        session, request.app.state.settings, body.refresh_token, storage
+    )
 
 
 @router.post("/logout", status_code=204)
