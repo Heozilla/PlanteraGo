@@ -98,6 +98,14 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _google_maps_key(self) -> "Settings":
+        if "google" in (self.places_provider, self.routes_provider) and not self.google_server_key:
+            raise ValueError(
+                "GOOGLE_SERVER_KEY is required when PLACES_PROVIDER or ROUTES_PROVIDER=google"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _no_fakes_in_prod(self) -> "Settings":
         if self.app_env != "prod":
             return self

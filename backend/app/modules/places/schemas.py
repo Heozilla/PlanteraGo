@@ -42,3 +42,10 @@ def to_place(place: Place) -> PlaceOut:
         lng=place.lng,
         primary_type=place.primary_type,
     )
+
+
+class PlaceSuggestion(BaseModel):
+    google_place_id: str
+    main_text: str
+    secondary_text: str | None
+    types: list[str]
