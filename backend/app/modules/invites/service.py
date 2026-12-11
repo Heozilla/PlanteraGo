@@ -163,12 +163,11 @@ async def join(
     # Serialize joins per trip so the member limit holds under concurrent joins.
     await session.execute(select(Trip.id).where(Trip.id == trip.id).with_for_update())
     member = await session.get(TripMember, (trip.id, user.id), with_for_update=True)
-    now = datetime.now(UTC)
     if member is not None:
         # An invite never lowers a role; a higher one upgrades.
         if ROLE_RANK[invite.role] > ROLE_RANK[member.role]:
             member.role = invite.role
-            trip.members_changed_at = now
+            trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
             invite.use_count += 1
             await session.commit()
         return JoinOut(trip_id=trip.id, role=member.role)
@@ -179,6 +178,6 @@ async def join(
         raise AppError("trip_full", f"Chuyến đi đã đủ {MAX_MEMBERS} thành viên", 409)
     session.add(TripMember(trip_id=trip.id, user_id=user.id, role=invite.role))
     invite.use_count += 1
-    trip.members_changed_at = now
+    trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
     return JoinOut(trip_id=trip.id, role=invite.role)
