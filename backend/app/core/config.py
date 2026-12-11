@@ -79,6 +79,25 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _storage_provider_credentials(self) -> "Settings":
+        if self.storage_provider != "r2":
+            return self
+        missing = [
+            name.upper()
+            for name in (
+                "r2_account_id",
+                "r2_access_key_id",
+                "r2_secret_access_key",
+                "r2_bucket",
+                "r2_public_base_url",
+            )
+            if not getattr(self, name)
+        ]
+        if missing:
+            raise ValueError("required when STORAGE_PROVIDER=r2: " + ", ".join(missing))
+        return self
+
+    @model_validator(mode="after")
     def _no_fakes_in_prod(self) -> "Settings":
         if self.app_env != "prod":
             return self

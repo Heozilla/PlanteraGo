@@ -1,8 +1,11 @@
 import uuid
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.models import User
+
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
 class Me(BaseModel):
@@ -23,3 +26,24 @@ def to_me(user: User, avatar_url: str | None = None) -> Me:
         has_password=user.password_hash is not None,
         has_google=user.google_sub is not None,
     )
+
+
+class MeUpdate(BaseModel):
+    """Only the fields sent are changed; `avatar_key: null` removes the avatar."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayName | None = None
+    avatar_key: Annotated[str, StringConstraints(max_length=255)] | None = None
+
+
+class ProvinceOut(BaseModel):
+    code: str
+    name: str
+    slug: str
+
+
+class VisitedOut(BaseModel):
+    province_code: str
+    source: Literal["manual", "trip"]
+    trip_id: uuid.UUID | None
