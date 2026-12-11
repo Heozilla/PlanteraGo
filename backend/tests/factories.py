@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
-from app.models import User
+from app.models import TripMember, User
 
 
 async def make_user(
@@ -25,3 +25,11 @@ async def make_user(
     session.add(user)
     await session.commit()
     return user
+
+
+async def add_member(
+    session: AsyncSession, trip_id: uuid.UUID, user: User, role: str = "viewer"
+) -> None:
+    """Put a user straight into a trip (invites arrive in Task 8)."""
+    session.add(TripMember(trip_id=trip_id, user_id=user.id, role=role))
+    await session.commit()

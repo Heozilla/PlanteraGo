@@ -1,13 +1,17 @@
-"""Shared FastAPI dependencies: the authenticated user."""
+"""Shared FastAPI dependencies: the authenticated user and trip access."""
 
-from typing import Annotated
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Annotated, Literal
 
 from fastapi import Depends, Request
+from sqlalchemy import select
 
 from app.core.db import DbSession
 from app.core.errors import AppError
 from app.core.security import TokenError, decode_access_claims
-from app.models import User
+from app.models import Trip, TripMember, User
 
 UNAUTHORIZED = "Bạn cần đăng nhập để tiếp tục"
 
@@ -42,3 +46,47 @@ CurrentUser = Annotated[User, Depends(current_user)]
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+Role = Literal["viewer", "editor", "owner"]
+ROLE_RANK: dict[str, int] = {"viewer": 0, "editor": 1, "owner": 2}
+
+
+@dataclass
+class TripAccess:
+    trip: Trip
+    member: TripMember
+
+
+def trip_not_found() -> AppError:
+    return AppError("trip_not_found", "Không tìm thấy chuyến đi", 404)
+
+
+def forbidden() -> AppError:
+    return AppError("forbidden", "Bạn không có quyền thực hiện thao tác này", 403)
+
+
+def require_trip_role(min_role: Role) -> Callable[..., Awaitable[TripAccess]]:
+    """Dependency for `/trips/{trip_id}/...`: 404 for non-members and deleted trips (so trip ids
+    are not confirmed to strangers), 403 when the member's role is below `min_role`."""
+
+    async def dependency(trip_id: str, user: CurrentUser, session: DbSession) -> TripAccess:
+        try:
+            tid = uuid.UUID(trip_id)
+        except ValueError:
+            raise trip_not_found() from None
+        row = (
+            await session.execute(
+                select(Trip, TripMember)
+                .join(TripMember, TripMember.trip_id == Trip.id)
+                .where(Trip.id == tid, Trip.deleted_at.is_(None), TripMember.user_id == user.id)
+            )
+        ).one_or_none()
+        if row is None:
+            raise trip_not_found()
+        trip, member = row
+        if ROLE_RANK[member.role] < ROLE_RANK[min_role]:
+            raise forbidden()
+        return TripAccess(trip=trip, member=member)
+
+    return dependency
