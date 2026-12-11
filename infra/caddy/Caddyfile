@@ -1,0 +1,48 @@
+# HTTPS certificates are issued automatically by Let's Encrypt for both domains.
+{
+	email {$ACME_EMAIL}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
+
+# API used by the Android app.
+{$API_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy backend:8000
+}
+
+# Public website: privacy policy, invite links, account deletion, Android App Links.
+{$WEB_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+
+	# Pages rendered by the backend, and the API calls made by /delete-account (same origin).
+	@backend path /j/* /delete-account /api/*
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle /.well-known/assetlinks.json {
+		header Content-Type application/json
+		root * /srv/web
+		file_server
+	}
+
+	handle {
+		root * /srv/web
+		try_files {path} {path}.html
+		file_server
+	}
+
+	handle_errors {
+		respond "{err.status_code} {err.status_text}"
+	}
+}

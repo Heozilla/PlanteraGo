@@ -1,0 +1,99 @@
+# Production: Caddy (HTTPS) -> FastAPI backend, with migrations run before the backend starts.
+#
+#   cp infra/example.prod.env infra/prod.env   # fill in real values; never commit prod.env
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env up -d --build
+#
+# One env file feeds both compose interpolation (--env-file) and the containers
+# (PLANTERAGO_ENV_FILE, a path relative to this folder). PostgreSQL is managed (DATABASE_URL);
+# for a database on the same VPS add `--profile local-db` and point DATABASE_URL at host `db`.
+# See docs/deploy.md.
+name: planterago
+
+x-backend: &backend
+  build:
+    context: ../backend
+  image: planterago-backend:${APP_VERSION:-latest}
+  env_file:
+    - ${PLANTERAGO_ENV_FILE:?set PLANTERAGO_ENV_FILE to this env file's name, e.g. prod.env}
+  environment:
+    APP_ENV: prod
+    APP_VERSION: ${APP_VERSION:-latest}
+  restart: unless-stopped
+
+services:
+  db:
+    profiles: [local-db]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: planterago
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-}
+      POSTGRES_DB: planterago
+      TZ: UTC
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U planterago -d planterago"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+
+  backend:
+    <<: *backend
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8000
+      - --workers=${BACKEND_WORKERS:-2}
+      - --proxy-headers
+      - --forwarded-allow-ips=*
+    expose: ["8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN, e.g. planterago.vn}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN, e.g. api.planterago.vn}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL for Let's Encrypt notices}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../web:/srv/web:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

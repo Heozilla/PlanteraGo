@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     access_token_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_days: int = Field(default=30, ge=1, le=90)
     google_client_ids: list[str] = []
+    # Web OAuth client for the "Sign in with Google" button on /delete-account (optional).
+    google_web_client_id: str | None = None
 
     # Public web (invite links, privacy, account deletion pages)
     public_web_url: str = "http://localhost:8000"
@@ -95,6 +97,12 @@ class Settings(BaseSettings):
         ]
         if missing:
             raise ValueError("required when STORAGE_PROVIDER=r2: " + ", ".join(missing))
+        return self
+
+    @model_validator(mode="after")
+    def _web_client_id_accepted(self) -> "Settings":
+        if self.google_web_client_id and self.google_web_client_id not in self.google_client_ids:
+            raise ValueError("GOOGLE_WEB_CLIENT_ID must also be listed in GOOGLE_CLIENT_IDS")
         return self
 
     @model_validator(mode="after")
