@@ -26,6 +26,7 @@ from app.modules.trips.schemas import (
     MAX_TRIP_DAYS,
     MemberAvatar,
     MemberOut,
+    MemberRoleIn,
     TripCreate,
     TripOut,
     TripSummary,
@@ -238,3 +239,74 @@ async def list_members(
         )
         for m, u in members
     ]
+
+
+def _owner_immutable() -> AppError:
+    return AppError(
+        "owner_immutable",
+        "Không thể đổi quyền hoặc xoá chủ chuyến đi; hãy chuyển quyền chủ cho người khác",
+        400,
+    )
+
+
+async def _target_member(session: AsyncSession, access: TripAccess, user_id: str) -> TripMember:
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError:
+        uid = None
+    if uid == access.member.user_id:
+        raise _owner_immutable()
+    member = (
+        await session.get(TripMember, (access.trip.id, uid), with_for_update=True) if uid else None
+    )
+    if member is None:
+        raise AppError("member_not_found", "Người này không còn trong chuyến đi", 404)
+    return member
+
+
+def _member_out(storage: ObjectStorage, member: TripMember, user: User) -> MemberOut:
+    return MemberOut(
+        user_id=user.id,
+        display_name=user.display_name,
+        avatar_url=media_url(storage, user.avatar_key),
+        role=member.role,
+        joined_at=member.joined_at,
+    )
+
+
+async def change_role(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    access: TripAccess,
+    user_id: str,
+    body: MemberRoleIn,
+) -> MemberOut:
+    """Owner only. Giving `owner` transfers ownership; the previous owner becomes an editor."""
+    member = await _target_member(session, access, user_id)
+    if body.role == "owner":
+        access.member.role = "editor"
+        access.trip.owner_id = member.user_id
+    member.role = body.role
+    access.trip.members_changed_at = datetime.now(UTC)
+    await session.commit()
+    user = (await session.execute(select(User).where(User.id == member.user_id))).scalar_one()
+    return _member_out(storage, member, user)
+
+
+async def remove_member(session: AsyncSession, access: TripAccess, user_id: str) -> None:
+    member = await _target_member(session, access, user_id)
+    await session.delete(member)
+    access.trip.members_changed_at = datetime.now(UTC)
+    await session.commit()
+
+
+async def leave(session: AsyncSession, access: TripAccess) -> None:
+    if access.member.role == "owner":
+        raise AppError(
+            "owner_must_transfer",
+            "Bạn là chủ chuyến đi, hãy chuyển quyền chủ cho người khác trước khi rời",
+            400,
+        )
+    await session.delete(access.member)
+    access.trip.members_changed_at = datetime.now(UTC)
+    await session.commit()

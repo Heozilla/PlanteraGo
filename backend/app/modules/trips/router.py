@@ -7,7 +7,14 @@ from app.core.db import DbSession
 from app.core.deps import CurrentUser, TripAccess, require_trip_role
 from app.modules.media.storage import Storage
 from app.modules.trips import service
-from app.modules.trips.schemas import MemberOut, TripCreate, TripOut, TripSummary, TripUpdate
+from app.modules.trips.schemas import (
+    MemberOut,
+    MemberRoleIn,
+    TripCreate,
+    TripOut,
+    TripSummary,
+    TripUpdate,
+)
 
 router = APIRouter(prefix="/trips", tags=["trips"])
 
@@ -52,3 +59,22 @@ async def delete_trip(access: Owner, session: DbSession) -> Response:
 @router.get("/{trip_id}/members")
 async def list_members(access: Viewer, session: DbSession, storage: Storage) -> list[MemberOut]:
     return await service.list_members(session, storage, access)
+
+
+@router.patch("/{trip_id}/members/{user_id}")
+async def change_member_role(
+    user_id: str, body: MemberRoleIn, access: Owner, session: DbSession, storage: Storage
+) -> MemberOut:
+    return await service.change_role(session, storage, access, user_id, body)
+
+
+@router.delete("/{trip_id}/members/{user_id}", status_code=204)
+async def remove_member(user_id: str, access: Owner, session: DbSession) -> Response:
+    await service.remove_member(session, access, user_id)
+    return Response(status_code=204)
+
+
+@router.post("/{trip_id}/leave", status_code=204)
+async def leave_trip(access: Viewer, session: DbSession) -> Response:
+    await service.leave(session, access)
+    return Response(status_code=204)
