@@ -1,0 +1,79 @@
+<h1>Xoá tài khoản</h1>
+<p>Đăng nhập để xác nhận và xoá vĩnh viễn tài khoản PlanteraGo của bạn. Khi xoá:</p>
+<ul>
+  <li>Hồ sơ, ảnh đại diện, tỉnh đã đến và mọi phiên đăng nhập bị xoá ngay.</li>
+  <li>Chuyến đi bạn làm chủ được chuyển cho thành viên khác; nếu chỉ có mình bạn thì chuyến đi bị xoá.</li>
+  <li>Mục lịch trình bạn đã tạo vẫn giữ lại cho nhóm, hiển thị "Người dùng đã xoá".</li>
+</ul>
+<form id="form">
+  <label class="check"><input type="checkbox" id="confirm"> Tôi hiểu việc xoá tài khoản không thể hoàn tác.</label>
+  <label for="email">Email</label>
+  <input type="email" id="email" autocomplete="email" required>
+  <label for="password">Mật khẩu</label>
+  <input type="password" id="password" autocomplete="current-password" required>
+  <button class="button danger" type="submit" id="submit">Xoá tài khoản bằng mật khẩu</button>
+</form>
+{{google_block}}
+<div class="notice" id="notice" role="status"></div>
+<script nonce="{{nonce}}">
+(function () {
+  var API = "/api/v1";
+  var notice = document.getElementById("notice");
+  var confirmBox = document.getElementById("confirm");
+
+  function show(kind, text) {
+    notice.className = "notice " + kind;
+    notice.textContent = text;
+  }
+
+  function errorText(body, fallback) {
+    return (body && body.error && body.error.message) || fallback;
+  }
+
+  async function call(method, path, body, token) {
+    var headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = "Bearer " + token;
+    var response = await fetch(API + path, {
+      method: method, headers: headers, body: JSON.stringify(body)
+    });
+    var data = null;
+    try { data = await response.json(); } catch (e) { data = null; }
+    if (!response.ok) throw new Error(errorText(data, "Có lỗi xảy ra, vui lòng thử lại"));
+    return data;
+  }
+
+  async function deleteWith(signIn, proof) {
+    if (!confirmBox.checked) {
+      show("error", "Hãy đánh dấu ô xác nhận trước khi xoá.");
+      return;
+    }
+    show("ok", "Đang xoá tài khoản…");
+    try {
+      var session = await signIn();
+      await call("DELETE", "/me", proof, session.access_token);
+      document.getElementById("form").remove();
+      var google = document.getElementById("google");
+      if (google) google.remove();
+      show("ok", "Tài khoản của bạn đã được xoá. Cảm ơn bạn đã dùng PlanteraGo.");
+    } catch (e) {
+      show("error", e.message);
+    }
+  }
+
+  document.getElementById("form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var email = document.getElementById("email").value;
+    var password = document.getElementById("password").value;
+    deleteWith(function () {
+      return call("POST", "/auth/login", { email: email, password: password });
+    }, { password: password });
+  });
+
+  window.planteragoGoogle = function (response) {
+    var idToken = response.credential;
+    deleteWith(function () {
+      return call("POST", "/auth/google", { id_token: idToken });
+    }, { id_token: idToken });
+  };
+})();
+</script>
