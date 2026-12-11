@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 
 from app.core.db import DbSession
 from app.core.deps import CurrentUser
 from app.modules.media.storage import Storage, media_url
+from app.modules.trips.service import today
 from app.modules.users import service
 from app.modules.users.schemas import Me, MeUpdate, ProvinceOut, VisitedOut, to_me
 
@@ -29,11 +30,9 @@ async def list_provinces(session: DbSession) -> list[ProvinceOut]:
 
 
 @router.get("/me/visited-provinces")
-async def list_visited(user: CurrentUser, session: DbSession) -> list[VisitedOut]:
-    return [
-        VisitedOut.model_validate(v, from_attributes=True)
-        for v in await service.list_visited(session, user)
-    ]
+async def list_visited(request: Request, user: CurrentUser, session: DbSession) -> list[VisitedOut]:
+    visited = await service.list_visited(session, user, today(request.app.state.settings))
+    return [VisitedOut.model_validate(v, from_attributes=True) for v in visited]
 
 
 @router.put("/me/visited-provinces/{code}", status_code=204)
@@ -43,6 +42,8 @@ async def mark_visited(code: str, user: CurrentUser, session: DbSession) -> Resp
 
 
 @router.delete("/me/visited-provinces/{code}", status_code=204)
-async def unmark_visited(code: str, user: CurrentUser, session: DbSession) -> Response:
-    await service.unmark_visited(session, user, code)
+async def unmark_visited(
+    code: str, request: Request, user: CurrentUser, session: DbSession
+) -> Response:
+    await service.unmark_visited(session, user, code, today(request.app.state.settings))
     return Response(status_code=204)

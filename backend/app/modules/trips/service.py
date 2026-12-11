@@ -5,14 +5,14 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.deps import ROLE_RANK, TripAccess
 from app.core.errors import AppError
 from app.core.versioning import bump_version
-from app.models import Place, Province, Trip, TripMember, User
+from app.models import ItineraryItem, Place, Province, Trip, TripMember, User
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
@@ -197,6 +197,7 @@ async def update_trip(
     start = body.start_date if body.start_date is not None else trip.start_date
     end = body.end_date if body.end_date is not None else trip.end_date
     _check_dates(start, end)
+    await _apply_date_shrink(session, trip, start, end, confirm=body.confirm_delete_items)
     if body.province_code is not None and body.province_code != trip.province_code:
         await _check_province(session, body.province_code)
 
@@ -211,6 +212,8 @@ async def update_trip(
     for name in ("name", "province_code", "start_date", "end_date"):
         if name in fields:
             setattr(trip, name, getattr(body, name))
+    # Taken while holding the row lock: the changes feed relies on it (see itinerary service).
+    trip.updated_at = func.clock_timestamp()  # type: ignore[assignment]
 
     await session.commit()
     await session.refresh(trip)
@@ -219,9 +222,41 @@ async def update_trip(
     return await trip_out(session, storage, trip, access.member.role)
 
 
+async def _apply_date_shrink(
+    session: AsyncSession, trip: Trip, start: date, end: date, *, confirm: bool
+) -> None:
+    """Items on days outside the new dates: refuse with their count, or soft-delete them when
+    the caller confirmed."""
+    outside = (
+        ItineraryItem.trip_id == trip.id,
+        ItineraryItem.deleted_at.is_(None),
+        (ItineraryItem.day < start) | (ItineraryItem.day > end),
+    )
+    count = await session.scalar(select(func.count()).select_from(ItineraryItem).where(*outside))
+    if not count:
+        return
+    if not confirm:
+        raise AppError(
+            "items_outside_range",
+            f"Có {count} mục lịch trình nằm ngoài ngày mới của chuyến đi",
+            409,
+            extra={"count": count},
+        )
+    await session.execute(
+        update(ItineraryItem)
+        .where(*outside)
+        .values(
+            deleted_at=func.clock_timestamp(),
+            updated_at=func.clock_timestamp(),
+            version=ItineraryItem.version + 1,
+        )
+    )
+
+
 async def delete_trip(session: AsyncSession, access: TripAccess) -> None:
     """Soft delete: the trip disappears for every member (kept for the changes feed)."""
     access.trip.deleted_at = datetime.now(UTC)
+    access.trip.updated_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
 
 
@@ -287,7 +322,7 @@ async def change_role(
         access.member.role = "editor"
         access.trip.owner_id = member.user_id
     member.role = body.role
-    access.trip.members_changed_at = datetime.now(UTC)
+    access.trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
     user = (await session.execute(select(User).where(User.id == member.user_id))).scalar_one()
     return _member_out(storage, member, user)
@@ -296,7 +331,7 @@ async def change_role(
 async def remove_member(session: AsyncSession, access: TripAccess, user_id: str) -> None:
     member = await _target_member(session, access, user_id)
     await session.delete(member)
-    access.trip.members_changed_at = datetime.now(UTC)
+    access.trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
 
 
@@ -308,5 +343,5 @@ async def leave(session: AsyncSession, access: TripAccess) -> None:
             400,
         )
     await session.delete(access.member)
-    access.trip.members_changed_at = datetime.now(UTC)
+    access.trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
