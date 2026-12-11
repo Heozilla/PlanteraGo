@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import CITEXT, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -59,3 +59,31 @@ class PasswordResetCode(Base):
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Province(Base):
+    """The 34 provincial-level units (from 01/07/2025); seeded by migration 0004."""
+
+    __tablename__ = "provinces"
+
+    code: Mapped[str] = mapped_column(String(2), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    slug: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
+
+
+class VisitedProvince(Base):
+    __tablename__ = "visited_provinces"
+    __table_args__ = (CheckConstraint("source IN ('manual', 'trip')", name="source"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    province_code: Mapped[str] = mapped_column(
+        String(2), ForeignKey("provinces.code"), primary_key=True
+    )
+    source: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Set when added automatically from a finished trip (Task 9); FK added with the trips table.
+    trip_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

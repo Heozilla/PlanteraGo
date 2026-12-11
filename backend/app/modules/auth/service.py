@@ -21,6 +21,7 @@ from app.core.security import (
 from app.models import PasswordResetCode, RefreshToken, User
 from app.modules.auth.google import GoogleIdentity, GoogleVerifier, InvalidGoogleToken
 from app.modules.auth.schemas import TokenPair
+from app.modules.media.storage import ObjectStorage, media_url
 from app.modules.users.schemas import to_me
 
 # Verified against when the email is unknown, so response time does not reveal registered emails.
@@ -45,6 +46,7 @@ async def issue_token_pair(
     *,
     family_id: uuid.UUID | None = None,
     device_label: str | None = None,
+    storage: ObjectStorage | None = None,
 ) -> tuple[TokenPair, RefreshToken]:
     """Create a refresh token row (not committed) and the matching token pair."""
     now = datetime.now(UTC)
@@ -68,7 +70,7 @@ async def issue_token_pair(
         access_token=access,
         refresh_token=raw,
         expires_in=int(lifetime.total_seconds()),
-        user=to_me(user),
+        user=to_me(user, media_url(storage, user.avatar_key) if storage else None),
     )
     return pair, row
 
@@ -88,7 +90,12 @@ async def register(
 
 
 async def login(
-    session: AsyncSession, settings: Settings, *, email: str, password: str
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    email: str,
+    password: str,
+    storage: ObjectStorage | None = None,
 ) -> TokenPair:
     user = await session.scalar(select(User).where(User.email == email))
     if user is None or user.password_hash is None:
@@ -96,13 +103,17 @@ async def login(
         raise _invalid_credentials()
     if not verify_password(password, user.password_hash):
         raise _invalid_credentials()
-    pair, _ = await issue_token_pair(session, user, settings)
+    pair, _ = await issue_token_pair(session, user, settings, storage=storage)
     await session.commit()
     return pair
 
 
 async def google_sign_in(
-    session: AsyncSession, settings: Settings, verifier: GoogleVerifier, id_token: str
+    session: AsyncSession,
+    settings: Settings,
+    verifier: GoogleVerifier,
+    id_token: str,
+    storage: ObjectStorage | None = None,
 ) -> TokenPair:
     """Sign in with a Google ID token: find by Google sub, else link by verified email,
     else create a password-less account."""
@@ -138,7 +149,7 @@ async def google_sign_in(
             )
             session.add(user)
         await session.flush()
-    pair, _ = await issue_token_pair(session, user, settings)
+    pair, _ = await issue_token_pair(session, user, settings, storage=storage)
     await session.commit()
     return pair
 
@@ -239,7 +250,9 @@ async def reset_password(
     await session.commit()
 
 
-async def rotate_refresh(session: AsyncSession, settings: Settings, raw: str) -> TokenPair:
+async def rotate_refresh(
+    session: AsyncSession, settings: Settings, raw: str, storage: ObjectStorage | None = None
+) -> TokenPair:
     now = datetime.now(UTC)
     row = await session.scalar(
         select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw)).with_for_update()
@@ -257,7 +270,12 @@ async def rotate_refresh(session: AsyncSession, settings: Settings, raw: str) ->
     if user is None:
         raise _invalid_refresh()
     pair, new_row = await issue_token_pair(
-        session, user, settings, family_id=row.family_id, device_label=row.device_label
+        session,
+        user,
+        settings,
+        family_id=row.family_id,
+        device_label=row.device_label,
+        storage=storage,
     )
     row.revoked_at = now
     row.replaced_by_id = new_row.id
