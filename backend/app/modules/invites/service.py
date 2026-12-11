@@ -150,6 +150,15 @@ async def preview_by_code(session: AsyncSession, code: str, user: User | None) -
     return await _preview(session, invite, trip, user)
 
 
+async def join_page_data(session: AsyncSession, token: str) -> tuple[InvitePreview, str] | None:
+    """For the public /j/<token> page: the preview and the room code, or None if not valid."""
+    try:
+        invite, trip = await _find_valid(session, code=None, token=token)
+    except AppError:
+        return None
+    return await _preview(session, invite, trip, None), invite.room_code
+
+
 async def preview_by_token(session: AsyncSession, token: str, user: User | None) -> InvitePreview:
     """Also used without a user by the public /j/<token> web page (Task 12)."""
     invite, trip = await _find_valid(session, code=None, token=token)

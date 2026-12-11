@@ -1,0 +1,9 @@
+# Keep the image small and free of local state and secrets.
+.venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+.pytest_cache
+.ruff_cache
+tests
