@@ -14,6 +14,7 @@ from app.core.db import create_engine, create_sessionmaker
 from app.core.errors import register_error_handlers
 from app.modules.auth.router import router as auth_router
 from app.modules.media.router import router as media_router
+from app.modules.trips.router import router as trips_router
 from app.modules.users.router import router as users_router
 
 API_V1_PREFIX = "/api/v1"
@@ -33,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(auth_router)
     api.include_router(users_router)
     api.include_router(media_router)
+    api.include_router(trips_router)
     app.include_router(api)
     return app
 
