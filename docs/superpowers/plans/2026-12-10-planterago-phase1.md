@@ -81,7 +81,7 @@ All under `/api/v1`, JSON, `Authorization: Bearer <access>` unless marked public
 Shapes (field names are binding for the app):
 - `TokenPair {access_token, refresh_token, expires_in, user: Me}`
 - `Me {id, email, display_name, avatar_url, has_password, has_google}`
-- `TripSummary {id, name, province_code, start_date, end_date, cover_url, my_role, member_count, member_avatars[≤5]}`
+- `TripSummary {id, name, province_code, start_date, end_date, cover_url, my_role, member_count, member_avatars: [{display_name, avatar_url}] (≤5, owner first, then editors, viewers, by join time)}`
 - `Trip = TripSummary + {destination: Place|null, owner_id, version, updated_at}`
 - `Member {user_id, display_name, avatar_url, role, joined_at}`
 - `Invite {id, role, room_code, link_url, expires_at, use_count, created_by}` (`link_url` = `{PUBLIC_WEB_URL}/j/{token}`, token returned only on creation)
