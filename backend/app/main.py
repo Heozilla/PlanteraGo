@@ -20,6 +20,7 @@ from app.modules.places.router import router as places_router
 from app.modules.routes.router import router as routes_router
 from app.modules.trips.router import router as trips_router
 from app.modules.users.router import router as users_router
+from app.web.router import router as web_router
 
 API_V1_PREFIX = "/api/v1"
 
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(places_router)
     api.include_router(routes_router)
     app.include_router(api)
+    app.include_router(web_router)
     return app
 
 

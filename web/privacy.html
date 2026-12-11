@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chính sách quyền riêng tư · PlanteraGo</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         color: #14213d; background: #f4f8ff; line-height: 1.65; }
+  header { background: linear-gradient(160deg, #1AA6FF, #0044F2); color: #fff; padding: 40px 24px; }
+  header h1 { margin: 0 auto; max-width: 760px; font-size: 1.9rem; }
+  header p { margin: 8px auto 0; max-width: 760px; opacity: .9; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px; }
+  h2 { color: #0044F2; margin-top: 32px; font-size: 1.25rem; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { border: 1px solid #d6e0f0; padding: 10px; text-align: left; vertical-align: top; }
+  th { background: #eef5ff; }
+  a { color: #0066FA; }
+  footer { max-width: 760px; margin: 0 auto; padding: 24px; color: #5b6475; font-size: .9rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chính sách quyền riêng tư</h1>
+  <p>Ứng dụng PlanteraGo · Có hiệu lực từ ngày <!-- NGÀY HIỆU LỰC: điền trước khi phát hành -->[NGÀY HIỆU LỰC]</p>
+</header>
+<main>
+<p>PlanteraGo là ứng dụng giúp nhóm bạn cùng lên lịch trình du lịch tại Việt Nam. Chính sách này giải thích chúng tôi thu thập dữ liệu gì, dùng vào việc gì, chia sẻ với ai, và cách bạn xoá dữ liệu của mình.</p>
+
+<h2>1. Dữ liệu chúng tôi thu thập</h2>
+<table>
+  <tr><th>Dữ liệu</th><th>Khi nào</th><th>Mục đích</th></tr>
+  <tr><td>Email</td><td>Khi đăng ký hoặc đăng nhập bằng Google</td><td>Đăng nhập, gửi mã đặt lại mật khẩu</td></tr>
+  <tr><td>Mật khẩu</td><td>Khi đăng ký bằng email</td><td>Đăng nhập. Chỉ lưu dạng băm (argon2), không ai đọc được mật khẩu gốc</td></tr>
+  <tr><td>Tên hiển thị, ảnh đại diện</td><td>Khi bạn đặt trong hồ sơ</td><td>Hiển thị cho các thành viên cùng chuyến đi</td></tr>
+  <tr><td>Nội dung chuyến đi: tên chuyến, ngày, điểm đến, ảnh bìa, mục lịch trình, ghi chú, chi phí dự kiến, địa điểm đã chọn</td><td>Khi bạn tạo hoặc chỉnh sửa</td><td>Lưu và đồng bộ lịch trình cho các thành viên bạn đã mời</td></tr>
+  <tr><td>Tỉnh/thành đã đến</td><td>Khi bạn đánh dấu, hoặc khi một chuyến đi của bạn kết thúc</td><td>Hiển thị bản đồ tỉnh/thành đã đến trong hồ sơ</td></tr>
+  <tr><td>Vị trí</td><td>Chỉ khi bạn bấm "vị trí của tôi" trên bản đồ và cho phép</td><td>Đưa bản đồ và kết quả tìm kiếm địa điểm về gần bạn. Không lưu lịch sử vị trí</td></tr>
+  <tr><td>Từ khoá tìm địa điểm</td><td>Khi bạn tìm kiếm</td><td>Trả kết quả tìm kiếm. Chỉ đếm số lượt mỗi ngày để giới hạn chi phí, không lưu nội dung tìm kiếm gắn với bạn</td></tr>
+  <tr><td>Địa chỉ IP, nhật ký kỹ thuật</td><td>Mỗi lần ứng dụng gọi máy chủ</td><td>Chống lạm dụng (giới hạn số lần thử đăng nhập), xử lý lỗi</td></tr>
+</table>
+<p>Chúng tôi không bán dữ liệu, không dùng dữ liệu để quảng cáo và không theo dõi bạn qua các ứng dụng khác.</p>
+
+<h2>2. Ai thấy dữ liệu của bạn</h2>
+<p>Nội dung chuyến đi chỉ hiển thị cho những người bạn (hoặc chủ chuyến đi) đã mời bằng link hoặc mã phòng. Ai có link mời hoặc mã phòng còn hiệu lực đều có thể xem tên chuyến đi, ngày đi và tên chủ chuyến đi trước khi tham gia, vì vậy chỉ gửi lời mời cho người bạn tin tưởng và thu hồi lời mời khi không cần nữa.</p>
+
+<h2>3. Bên thứ ba xử lý dữ liệu thay chúng tôi</h2>
+<ul>
+  <li><strong>Google</strong> (Google Maps, Places API, Routes API, Đăng nhập bằng Google): hiển thị bản đồ, tìm địa điểm, tính tuyến đường, xác thực tài khoản Google. Máy chủ của chúng tôi gửi từ khoá tìm kiếm và toạ độ địa điểm tới Google; bản đồ trong ứng dụng tải trực tiếp từ Google. Xem <a href="https://policies.google.com/privacy">Chính sách quyền riêng tư của Google</a>.</li>
+  <li><strong>Cloudflare</strong> (R2): lưu ảnh đại diện và ảnh bìa chuyến đi.</li>
+  <li><strong>Nhà cung cấp email</strong> (<!-- Resend hoặc SMTP đang dùng -->[TÊN NHÀ CUNG CẤP EMAIL]): gửi email mã đặt lại mật khẩu.</li>
+  <li><strong>Nhà cung cấp máy chủ và cơ sở dữ liệu</strong> (<!-- VPS và PostgreSQL đang dùng -->[TÊN NHÀ CUNG CẤP]): chạy máy chủ và lưu dữ liệu tài khoản, chuyến đi.</li>
+</ul>
+<p>Dữ liệu được truyền qua kết nối mã hoá (HTTPS).</p>
+
+<h2>4. Lưu giữ và xoá dữ liệu</h2>
+<p>Dữ liệu được giữ khi tài khoản còn hoạt động. Bạn có thể xoá tài khoản bất cứ lúc nào:</p>
+<ul>
+  <li>Trong ứng dụng: tab <strong>Tôi</strong> → <strong>Xoá tài khoản</strong>.</li>
+  <li>Trên web: <a href="/delete-account">trang xoá tài khoản</a>, kể cả khi bạn đã gỡ ứng dụng.</li>
+</ul>
+<p>Khi xoá, chúng tôi xoá ngay hồ sơ, email, mật khẩu, ảnh đại diện, danh sách tỉnh đã đến và mọi phiên đăng nhập. Chuyến đi bạn làm chủ được chuyển cho một thành viên khác; nếu chỉ có mình bạn thì chuyến đi và ảnh bìa bị xoá. Các mục lịch trình bạn đã thêm vào chuyến đi chung vẫn được giữ cho nhóm, nhưng không còn gắn với tên bạn (hiển thị "Người dùng đã xoá"). Bản sao lưu cơ sở dữ liệu (nếu có) tự hết hạn trong vòng 30 ngày.</p>
+
+<h2>5. Trẻ em</h2>
+<p>PlanteraGo không dành cho trẻ em dưới 13 tuổi và chúng tôi không cố ý thu thập dữ liệu của trẻ em.</p>
+
+<h2>6. Thay đổi chính sách</h2>
+<p>Khi chính sách thay đổi, chúng tôi cập nhật trang này và ngày hiệu lực ở đầu trang.</p>
+
+<h2>7. Liên hệ</h2>
+<p>Mọi câu hỏi về quyền riêng tư, gửi email tới <!-- EMAIL LIÊN HỆ: điền trước khi phát hành -->[EMAIL LIÊN HỆ].</p>
+</main>
+<footer><a href="/">PlanteraGo</a></footer>
+</body>
+</html>
