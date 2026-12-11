@@ -1,11 +1,20 @@
 from fastapi import APIRouter, Request, Response
 
+from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser
+from app.modules.auth.google import OptionalVerifier
 from app.modules.media.storage import Storage, media_url
 from app.modules.trips.service import today
 from app.modules.users import service
-from app.modules.users.schemas import Me, MeUpdate, ProvinceOut, VisitedOut, to_me
+from app.modules.users.schemas import (
+    DeleteMeIn,
+    Me,
+    MeUpdate,
+    ProvinceOut,
+    VisitedOut,
+    to_me,
+)
 
 router = APIRouter(tags=["users"])
 
@@ -19,6 +28,21 @@ async def get_me(user: CurrentUser, storage: Storage) -> Me:
 async def update_me(body: MeUpdate, user: CurrentUser, session: DbSession, storage: Storage) -> Me:
     await service.update_me(session, storage, user, body)
     return to_me(user, media_url(storage, user.avatar_key))
+
+
+@router.delete("/me", status_code=204)
+async def delete_me(
+    body: DeleteMeIn,
+    user: CurrentUser,
+    session: DbSession,
+    storage: Storage,
+    verifier: OptionalVerifier,
+) -> Response:
+    """Google Play requires in-app account deletion. Needs a fresh password or Google sign-in."""
+    await rate_limit.hit(session, f"delete_me:user:{user.id}", limit=5, window_seconds=900)
+    await service.verify_reauth(user, body, verifier)
+    await service.delete_account(session, user, storage)
+    return Response(status_code=204)
 
 
 @router.get("/provinces")

@@ -80,4 +80,14 @@ def get_google_verifier(request: Request) -> GoogleVerifier:
     return verifier
 
 
+def get_optional_google_verifier(request: Request) -> GoogleVerifier | None:
+    """Like get_google_verifier, but None when Google sign-in is not configured (for endpoints
+    where Google is only one of the options). Overridden in tests."""
+    try:
+        return get_google_verifier(request)
+    except AppError:
+        return None
+
+
 Verifier = Annotated[GoogleVerifier, Depends(get_google_verifier)]
+OptionalVerifier = Annotated[GoogleVerifier | None, Depends(get_optional_google_verifier)]

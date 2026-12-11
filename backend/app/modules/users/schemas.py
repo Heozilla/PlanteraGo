@@ -47,3 +47,12 @@ class VisitedOut(BaseModel):
     province_code: str
     source: Literal["manual", "trip"]
     trip_id: uuid.UUID | None
+
+
+class DeleteMeIn(BaseModel):
+    """Re-authentication: the password, or a fresh Google id_token for the same account."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: Annotated[str, StringConstraints(max_length=200)] | None = None
+    id_token: Annotated[str, StringConstraints(max_length=5000)] | None = None
