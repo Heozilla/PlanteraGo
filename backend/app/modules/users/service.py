@@ -3,26 +3,29 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.core.security import verify_password
 from app.models import (
     Province,
+    RefreshToken,
     Trip,
     TripMember,
     User,
     VisitedProvince,
     VisitedProvinceDismissal,
 )
+from app.modules.auth.google import GoogleVerifier, InvalidGoogleToken
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
     delete_quietly,
     require_owned_key,
 )
-from app.modules.users.schemas import MeUpdate
+from app.modules.users.schemas import DeleteMeIn, MeUpdate
 
 
 def invalid_media_key() -> AppError:
@@ -135,3 +138,83 @@ async def unmark_visited(session: AsyncSession, user: User, code: str, today: da
         )
     )
     await session.commit()
+
+
+async def verify_reauth(user: User, body: DeleteMeIn, verifier: GoogleVerifier | None) -> None:
+    """Password accounts confirm with the password; Google-only accounts (and Google-linked ones,
+    as an alternative) with a fresh id_token for the same Google account."""
+    if body.password is not None and user.password_hash is not None:
+        if not verify_password(body.password, user.password_hash):
+            raise AppError("wrong_password", "Mật khẩu không đúng", 400)
+        return
+    if body.id_token is not None and user.google_sub is not None:
+        if verifier is None:
+            raise AppError(
+                "google_sign_in_unavailable", "Đăng nhập bằng Google tạm thời chưa khả dụng", 503
+            )
+        try:
+            identity = await verifier.verify(body.id_token)
+        except InvalidGoogleToken:
+            raise AppError(
+                "invalid_google_token", "Đăng nhập Google không hợp lệ, vui lòng thử lại", 401
+            ) from None
+        if identity.sub != user.google_sub:
+            raise AppError(
+                "reauth_failed", "Hãy đăng nhập lại bằng đúng tài khoản Google của bạn", 400
+            )
+        return
+    raise AppError(
+        "reauth_required",
+        "Vui lòng nhập mật khẩu hoặc đăng nhập Google lại để xác nhận xoá tài khoản"
+        if user.password_hash is not None and user.google_sub is not None
+        else "Vui lòng nhập mật khẩu để xác nhận xoá tài khoản"
+        if user.password_hash is not None
+        else "Vui lòng đăng nhập Google lại để xác nhận xoá tài khoản",
+        400,
+    )
+
+
+async def _hand_over_or_drop(session: AsyncSession, trip: Trip, user_id: uuid.UUID) -> str | None:
+    """Give an owned trip to the earliest editor (else the earliest member). Returns the cover
+    key to delete when the trip is dropped instead (no one else in it, or already deleted)."""
+    heir = None
+    if trip.deleted_at is None:
+        heir = await session.scalar(
+            select(TripMember)
+            .where(TripMember.trip_id == trip.id, TripMember.user_id != user_id)
+            .order_by((TripMember.role != "editor"), TripMember.joined_at, TripMember.user_id)
+            .limit(1)
+            .with_for_update()
+        )
+    if heir is None:
+        cover = trip.cover_key
+        await session.delete(trip)
+        return cover
+    heir.role = "owner"
+    trip.owner_id = heir.user_id
+    trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
+    return None
+
+
+async def delete_account(session: AsyncSession, user: User, storage: ObjectStorage) -> None:
+    """Hard-delete the user in one transaction. Owned trips go to another member or are
+    removed; items they created stay (creator shown as deleted); tokens, visited provinces,
+    memberships and dismissals cascade. Media files are removed after the commit."""
+    trips = await session.scalars(
+        select(Trip).where(Trip.owner_id == user.id).order_by(Trip.id).with_for_update()
+    )
+    files = [await _hand_over_or_drop(session, trip, user.id) for trip in trips.all()]
+    # Trips the user was only a member of: tell the other devices someone left.
+    await session.execute(
+        update(Trip)
+        .where(Trip.id.in_(select(TripMember.trip_id).where(TripMember.user_id == user.id)))
+        .where(Trip.owner_id != user.id)
+        .values(members_changed_at=func.clock_timestamp())
+    )
+    files.append(user.avatar_key)
+    await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+    await session.delete(user)
+    await session.commit()
+    for key in files:
+        if key:
+            await delete_quietly(storage, key)
