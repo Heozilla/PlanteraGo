@@ -10,3 +10,9 @@ const apiBaseUrl = String.fromEnvironment(
 /// Web OAuth client ID: Google Sign-In uses it to issue an ID token the backend accepts.
 /// Empty means Google sign-in is not configured in this build.
 const googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
+/// Public website (privacy policy, account deletion page). No trailing slash.
+const publicWebUrl = String.fromEnvironment(
+  'PUBLIC_WEB_URL',
+  defaultValue: 'https://planterago.vn',
+);

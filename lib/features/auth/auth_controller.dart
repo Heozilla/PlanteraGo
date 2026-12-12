@@ -54,6 +54,19 @@ class AuthController extends AsyncNotifier<Me?> {
     state = AsyncData(me);
   }
 
+  /// After the profile changed on the server.
+  Future<void> setMe(Me me) async {
+    await ref.read(tokenStoreProvider).saveUser(me);
+    state = AsyncData(me);
+  }
+
+  /// The account no longer exists (deleted): forget the session on this device.
+  Future<void> signOutLocally() async {
+    await ref.read(tokenStoreProvider).clear();
+    unawaited(ref.read(googleAuthProvider).signOut());
+    state = const AsyncData(null);
+  }
+
   Future<void> logout() async {
     final store = ref.read(tokenStoreProvider);
     final refresh = await store.refresh();
