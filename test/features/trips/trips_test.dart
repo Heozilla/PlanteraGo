@@ -133,7 +133,7 @@ void main() {
     await h.tapText('Nhập mã phòng');
     await tester.enterText(find.byKey(const Key('join.code')), 'abc234');
     await h.tapKey('join.go');
-    expect(h.location, '/join?code=ABC234');
+    expect(h.location, '/trips/join?code=ABC234');
 
     await h.go('/trips');
     await h.tapText('Tạo chuyến đi');

@@ -35,12 +35,12 @@ class AppHarness {
 
   String get location => container.read(routerProvider).state.uri.toString();
 
-  Future<void> open(String path) async {
+  Future<void> open(String path, {bool signedIn = true}) async {
     addTearDown(container.dispose);
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await store.save(TokenPair.fromJson(tokenPairJson()));
+    if (signedIn) await store.save(TokenPair.fromJson(tokenPairJson()));
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const PlanteraGoApp()),
     );
