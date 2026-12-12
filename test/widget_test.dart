@@ -1,9 +1,17 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:planterago/core/api/api_client.dart';
+import 'package:planterago/core/api/token_store.dart';
 import 'package:planterago/main.dart';
 
 void main() {
-  testWidgets('Splash hiện logo và tên app, rồi chuyển sang màn hình chính', (tester) async {
-    await tester.pumpWidget(const PlanteraGoApp());
+  testWidgets('Splash hiện logo và tên app, rồi chuyển sang đăng nhập', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [tokenStoreProvider.overrideWithValue(MemoryTokenStore())],
+        child: const PlanteraGoApp(),
+      ),
+    );
 
     expect(find.bySemanticsLabel('Logo PlanteraGo'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1500));
@@ -12,6 +20,6 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 1200)); // hết thời gian splash
     await tester.pumpAndSettle();
-    expect(find.text('Sắp ra mắt'), findsOneWidget);
+    expect(find.text('Đăng nhập'), findsWidgets);
   });
 }
