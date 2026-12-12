@@ -25,6 +25,15 @@ class Me {
     hasGoogle: json['has_google'] as bool? ?? false,
   );
 
+  Me copyWith({String? displayName, String? avatarUrl, bool? hasPassword}) => Me(
+    id: id,
+    email: email,
+    displayName: displayName ?? this.displayName,
+    avatarUrl: avatarUrl ?? this.avatarUrl,
+    hasPassword: hasPassword ?? this.hasPassword,
+    hasGoogle: hasGoogle,
+  );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
