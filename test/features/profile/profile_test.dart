@@ -1,0 +1,263 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:planterago/core/api/api_client.dart';
+import 'package:planterago/core/api/api_error.dart';
+import 'package:planterago/core/api/token_store.dart';
+import 'package:planterago/core/config.dart';
+import 'package:planterago/core/links.dart';
+import 'package:planterago/core/router/app_router.dart';
+import 'package:planterago/features/auth/data/auth_repository.dart';
+import 'package:planterago/features/auth/data/google_auth.dart';
+import 'package:planterago/features/auth/data/models.dart';
+import 'package:planterago/features/profile/profile_repository.dart';
+import 'package:planterago/main.dart';
+
+import '../../core/fake_adapter.dart';
+import '../auth/auth_screens_test.dart' show FakeAuthRepository, FakeGoogleAuth;
+
+Me me({bool hasPassword = true, bool hasGoogle = false, String name = 'An'}) =>
+    Me.fromJson({...meJson(name: name), 'has_password': hasPassword, 'has_google': hasGoogle});
+
+class FakeProfileRepository implements ProfileRepository {
+  FakeProfileRepository(this.current);
+
+  Me current;
+  final calls = <String>[];
+  ApiError? passwordError;
+
+  @override
+  Future<Me> updateProfile({
+    String? displayName,
+    String? avatarKey,
+    bool removeAvatar = false,
+  }) async {
+    calls.add('update $displayName $avatarKey $removeAvatar');
+    current = Me.fromJson({
+      ...current.toJson(),
+      'display_name': ?displayName,
+    });
+    return current;
+  }
+
+  @override
+  Future<void> changePassword({String? currentPassword, required String newPassword}) async {
+    calls.add('password $currentPassword $newPassword');
+    if (passwordError != null) throw passwordError!;
+    current = Me.fromJson({...current.toJson(), 'has_password': true});
+  }
+
+  @override
+  Future<void> deleteAccount({String? password, String? idToken}) async {
+    calls.add('delete $password $idToken');
+  }
+}
+
+class FakeLinks implements LinkOpener {
+  final opened = <Uri>[];
+
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
+}
+
+class Harness {
+  Harness(this.tester, Me user)
+    : profile = FakeProfileRepository(user),
+      auth = FakeAuthRepository(),
+      store = MemoryTokenStore() {
+    auth.meOverride = user;
+  }
+
+  final WidgetTester tester;
+  final FakeProfileRepository profile;
+  final FakeAuthRepository auth;
+  final MemoryTokenStore store;
+  final google = FakeGoogleAuth();
+  final links = FakeLinks();
+
+  late final ProviderContainer container = ProviderContainer(
+    overrides: [
+      tokenStoreProvider.overrideWithValue(store),
+      authRepositoryProvider.overrideWithValue(auth),
+      googleAuthProvider.overrideWithValue(google),
+      profileRepositoryProvider.overrideWithValue(profile),
+      linkOpenerProvider.overrideWithValue(links),
+    ],
+  );
+
+  String get location => container.read(routerProvider).state.uri.toString();
+
+  /// Signed in as the harness user, on the "Tôi" tab (or [path]).
+  Future<void> open([String path = '/me']) async {
+    addTearDown(container.dispose);
+    await store.save(
+      TokenPair(accessToken: 'a', refreshToken: 'r', expiresIn: 900, user: profile.current),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const PlanteraGoApp()),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    container.read(routerProvider).go(path);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapKey(String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapText(String text) async {
+    await tester.ensureVisible(find.text(text).last);
+    await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+}
+
+void main() {
+  testWidgets('me screen shows profile and actions', (tester) async {
+    final h = Harness(tester, me(name: 'Bình'));
+    await h.open();
+
+    expect(find.text('Bình'), findsOneWidget);
+    expect(find.text('an@example.com'), findsOneWidget);
+    expect(find.text('Tỉnh/thành đã đến'), findsOneWidget);
+    expect(find.text('Đổi mật khẩu'), findsOneWidget);
+    expect(find.text('Đăng xuất'), findsOneWidget);
+    expect(find.text('Xoá tài khoản'), findsOneWidget);
+  });
+
+  testWidgets('edit_profile_saves_name', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+
+    await h.tapKey('me.edit');
+    await tester.enterText(find.byKey(const Key('profile.name')), '  Chi  ');
+    await h.tapKey('profile.save');
+
+    expect(h.profile.calls, ['update Chi null false']);
+    expect(h.location, '/me');
+    expect(find.text('Chi'), findsOneWidget);
+  });
+
+  testWidgets('change_password_requires_current_for_password_accounts', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+
+    await h.tapText('Đổi mật khẩu');
+    expect(find.byKey(const Key('password.current')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('password.current')), 'matkhaucu1');
+    await tester.enterText(find.byKey(const Key('password.new')), 'matkhaumoi1');
+    await tester.enterText(find.byKey(const Key('password.confirm')), 'matkhaumoi1');
+    await h.tapKey('password.submit');
+
+    expect(h.profile.calls, ['password matkhaucu1 matkhaumoi1']);
+    expect(find.text('Đã đổi mật khẩu'), findsOneWidget);
+    expect(h.location, '/me');
+  });
+
+  testWidgets('change_password_shows_wrong_password', (tester) async {
+    final h = Harness(tester, me());
+    h.profile.passwordError = const ApiError(
+      code: 'wrong_password',
+      message: 'Mật khẩu hiện tại không đúng',
+      status: 400,
+    );
+    await h.open();
+
+    await h.tapText('Đổi mật khẩu');
+    await tester.enterText(find.byKey(const Key('password.current')), 'saisai123');
+    await tester.enterText(find.byKey(const Key('password.new')), 'matkhaumoi1');
+    await tester.enterText(find.byKey(const Key('password.confirm')), 'matkhaumoi1');
+    await h.tapKey('password.submit');
+
+    expect(find.text('Mật khẩu hiện tại không đúng'), findsOneWidget);
+  });
+
+  testWidgets('change_password_hides_current_field_for_google_only', (tester) async {
+    final h = Harness(tester, me(hasPassword: false, hasGoogle: true));
+    await h.open();
+
+    await h.tapText('Đặt mật khẩu');
+    expect(find.text('Đặt mật khẩu'), findsWidgets);
+    expect(find.byKey(const Key('password.current')), findsNothing);
+    await tester.enterText(find.byKey(const Key('password.new')), 'matkhaumoi1');
+    await tester.enterText(find.byKey(const Key('password.confirm')), 'matkhaumoi1');
+    await h.tapKey('password.submit');
+
+    expect(h.profile.calls, ['password null matkhaumoi1']);
+    expect(find.text('Đã đặt mật khẩu'), findsOneWidget);
+  });
+
+  testWidgets('delete_account_requires_typing_confirmation', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+
+    await h.tapText('Xoá tài khoản');
+    final button = find.byKey(const Key('delete.submit'));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+
+    await tester.enterText(find.byKey(const Key('delete.password')), 'matkhau123');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+
+    await h.tapKey('delete.submit');
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('chuyển cho thành viên khác'),
+      ),
+      findsOneWidget,
+    );
+    await h.tapKey('delete.confirm');
+
+    expect(h.profile.calls, ['delete matkhau123 null']);
+    expect(await h.store.access(), isNull);
+    expect(h.location, startsWith('/login'));
+    expect(find.text('Tài khoản của bạn đã được xoá'), findsOneWidget);
+  });
+
+  testWidgets('delete_account_google_only_reauths_with_google', (tester) async {
+    final h = Harness(tester, me(hasPassword: false, hasGoogle: true));
+    await h.open();
+
+    await h.tapText('Xoá tài khoản');
+    expect(find.byKey(const Key('delete.password')), findsNothing);
+    final button = find.byKey(const Key('delete.submit'));
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+
+    await h.tapKey('delete.google');
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+
+    await h.tapKey('delete.submit');
+    await h.tapKey('delete.confirm');
+
+    expect(h.profile.calls, ['delete null google-id-token']);
+    expect(h.location, startsWith('/login'));
+  });
+
+  testWidgets('logout_clears_and_goes_to_login', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+
+    await h.tapText('Đăng xuất');
+    await h.tapKey('logout.confirm');
+
+    expect(await h.store.access(), isNull);
+    expect(h.auth.calls, contains('logout'));
+    expect(h.location, startsWith('/login'));
+  });
+
+  testWidgets('privacy_link_opens_public_url', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+
+    await h.tapText('Chính sách quyền riêng tư');
+
+    expect(h.links.opened, [Uri.parse('$publicWebUrl/privacy')]);
+  });
+}
