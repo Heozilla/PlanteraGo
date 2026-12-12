@@ -78,7 +78,9 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
           children: [
             FadeTransition(
               opacity: _gradient,
-              child: const DecoratedBox(decoration: BoxDecoration(gradient: AppColors.brandGradient)),
+              child: const DecoratedBox(
+                decoration: BoxDecoration(gradient: AppColors.brandGradient),
+              ),
             ),
             // Vệt sáng góc phải — giống lớp nền của icon.
             Positioned(
@@ -140,7 +142,10 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
               left: 0,
               right: 0,
               bottom: 56 + MediaQuery.paddingOf(context).bottom,
-              child: FadeTransition(opacity: _tagline, child: _RouteDots(controller: _dots)),
+              child: FadeTransition(
+                opacity: _tagline,
+                child: _RouteDots(controller: _dots),
+              ),
             ),
           ],
         ),

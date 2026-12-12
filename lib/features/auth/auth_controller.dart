@@ -37,8 +37,8 @@ class AuthController extends AsyncNotifier<Me?> {
       _signIn(() => ref.read(authRepositoryProvider).login(email.trim(), password));
 
   Future<void> register(String email, String password, String displayName) => _signIn(
-        () => ref.read(authRepositoryProvider).register(email.trim(), password, displayName.trim()),
-      );
+    () => ref.read(authRepositoryProvider).register(email.trim(), password, displayName.trim()),
+  );
 
   /// Returns false when the user closed the Google dialog.
   Future<bool> loginWithGoogle() async {
