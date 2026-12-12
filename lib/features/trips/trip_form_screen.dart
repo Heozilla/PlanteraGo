@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/media/upload_image.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
+import '../itinerary/trip_detail_controller.dart';
 import '../provinces/provinces.dart';
 import 'models.dart';
 import 'province_picker.dart';
@@ -162,6 +163,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
                 confirmDeleteItems: confirmDeleteItems,
               );
         ref.invalidate(tripProvider(original.id));
+        ref.invalidate(tripDetailProvider(original.id));
       }
       ref.invalidate(tripsProvider);
       router.go('/trips/${saved.id}');

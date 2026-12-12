@@ -7,6 +7,7 @@ import '../../features/auth/data/models.dart';
 import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
+import '../../features/itinerary/trip_detail_screen.dart';
 import '../../features/profile/change_password_screen.dart';
 import '../../features/profile/delete_account_screen.dart';
 import '../../features/profile/edit_profile_screen.dart';
@@ -83,7 +84,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: ':id',
                     builder: (context, state) =>
-                        _TripDetailPlaceholder(tripId: state.pathParameters['id']!),
+                        TripDetailScreen(tripId: state.pathParameters['id']!),
                     routes: [
                       GoRoute(
                         path: 'edit',
@@ -174,38 +175,6 @@ class _HomeShell extends StatelessWidget {
             label: 'Tôi',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TripDetailPlaceholder extends StatelessWidget {
-  const _TripDetailPlaceholder({required this.tripId});
-
-  final String tripId;
-
-  @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Chuyến đi'),
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'Lịch trình'),
-              Tab(text: 'Bản đồ'),
-              Tab(text: 'Thành viên'),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            Center(child: Text('Lịch trình · $tripId')),
-            const Center(child: Text('Bản đồ')),
-            const Center(child: Text('Thành viên')),
-          ],
-        ),
       ),
     );
   }
