@@ -1,4 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../map/markers.dart';
+import '../map/route_overlay.dart';
+import '../map/route_repository.dart';
 
 import 'item_tile.dart';
 import 'models.dart';
@@ -73,6 +78,9 @@ class _DayTimelineState extends State<DayTimeline> with TickerProviderStateMixin
                 RefreshIndicator(
                   onRefresh: widget.onRefresh,
                   child: _DayList(
+                    tripId: widget.detail.trip.id,
+                    day: day,
+                    offline: widget.detail.offline,
                     items: widget.detail.itemsOn(day),
                     canEdit: widget.detail.canEdit,
                     onItemTap: widget.onItemTap,
@@ -86,15 +94,32 @@ class _DayTimelineState extends State<DayTimeline> with TickerProviderStateMixin
   }
 }
 
-class _DayList extends StatelessWidget {
-  const _DayList({required this.items, required this.canEdit, required this.onItemTap});
+class _DayList extends ConsumerWidget {
+  const _DayList({
+    required this.tripId,
+    required this.day,
+    required this.offline,
+    required this.items,
+    required this.canEdit,
+    required this.onItemTap,
+  });
 
+  final String tripId;
+  final DateTime day;
+  final bool offline;
   final List<Item> items;
   final bool canEdit;
   final void Function(Item item) onItemTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Travel time between consecutive places, when the day has at least two.
+    final mode = ref.watch(travelModeProvider);
+    final placed = items.where((i) => i.place != null).length;
+    final route = offline || placed < 2
+        ? null
+        : ref.watch(routeProvider(routeKeyFor(tripId, day, mode, items))).value;
+    final legs = {for (final leg in route?.legs ?? const <Leg>[]) leg.fromItemId: leg};
     if (items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -116,11 +141,16 @@ class _DayList extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(8, 12, 16, 96),
       itemCount: items.length,
-      itemBuilder: (context, i) => ItemTile(
-        item: items[i],
-        overlaps: items.any((other) => other.overlaps(items[i])),
-        isLast: i == items.length - 1,
-        onTap: () => onItemTap(items[i]),
+      itemBuilder: (context, i) => Column(
+        children: [
+          ItemTile(
+            item: items[i],
+            overlaps: items.any((other) => other.overlaps(items[i])),
+            isLast: i == items.length - 1,
+            onTap: () => onItemTap(items[i]),
+          ),
+          if (legs[items[i].id] case final leg?) LegRow(leg: leg, mode: mode),
+        ],
       ),
     );
   }
