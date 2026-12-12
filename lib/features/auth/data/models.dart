@@ -17,22 +17,22 @@ class Me {
   final bool hasGoogle;
 
   factory Me.fromJson(Map<String, dynamic> json) => Me(
-        id: json['id'] as String,
-        email: json['email'] as String,
-        displayName: json['display_name'] as String,
-        avatarUrl: json['avatar_url'] as String?,
-        hasPassword: json['has_password'] as bool? ?? false,
-        hasGoogle: json['has_google'] as bool? ?? false,
-      );
+    id: json['id'] as String,
+    email: json['email'] as String,
+    displayName: json['display_name'] as String,
+    avatarUrl: json['avatar_url'] as String?,
+    hasPassword: json['has_password'] as bool? ?? false,
+    hasGoogle: json['has_google'] as bool? ?? false,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'email': email,
-        'display_name': displayName,
-        'avatar_url': avatarUrl,
-        'has_password': hasPassword,
-        'has_google': hasGoogle,
-      };
+    'id': id,
+    'email': email,
+    'display_name': displayName,
+    'avatar_url': avatarUrl,
+    'has_password': hasPassword,
+    'has_google': hasGoogle,
+  };
 }
 
 class TokenPair {
@@ -49,9 +49,9 @@ class TokenPair {
   final Me user;
 
   factory TokenPair.fromJson(Map<String, dynamic> json) => TokenPair(
-        accessToken: json['access_token'] as String,
-        refreshToken: json['refresh_token'] as String,
-        expiresIn: json['expires_in'] as int,
-        user: Me.fromJson(json['user'] as Map<String, dynamic>),
-      );
+    accessToken: json['access_token'] as String,
+    refreshToken: json['refresh_token'] as String,
+    expiresIn: json['expires_in'] as int,
+    user: Me.fromJson(json['user'] as Map<String, dynamic>),
+  );
 }

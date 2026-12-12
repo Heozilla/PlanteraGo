@@ -39,11 +39,11 @@ class Backend {
 }
 
 ProviderContainer containerFor(Backend backend, TokenStore store) => ProviderContainer(
-      overrides: [
-        tokenStoreProvider.overrideWithValue(store),
-        httpAdapterProvider.overrideWithValue(backend.adapter),
-      ],
-    );
+  overrides: [
+    tokenStoreProvider.overrideWithValue(store),
+    httpAdapterProvider.overrideWithValue(backend.adapter),
+  ],
+);
 
 void main() {
   test('no stored token means logged out, without calling the API', () async {
@@ -128,7 +128,9 @@ void main() {
     expect(uri.queryParameters['from'], '/join?code=ABC234');
   });
 
-  testWidgets('logged-in user lands on trips tab, sees both tabs, returns to "from"', (tester) async {
+  testWidgets('logged-in user lands on trips tab, sees both tabs, returns to "from"', (
+    tester,
+  ) async {
     final backend = Backend();
     final store = MemoryTokenStore();
     final container = containerFor(backend, store);

@@ -61,7 +61,8 @@ class _AuthInterceptor extends QueuedInterceptor {
 
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    if (!_isAuthPath(options) || options.path == '/auth/logout' ||
+    if (!_isAuthPath(options) ||
+        options.path == '/auth/logout' ||
         options.path == '/auth/password/change') {
       final token = await _store.access();
       if (token != null) options.headers['Authorization'] = 'Bearer $token';

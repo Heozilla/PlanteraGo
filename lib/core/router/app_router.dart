@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/data/models.dart';
+import '../../features/auth/screens/forgot_password_screen.dart';
+import '../../features/auth/screens/login_screen.dart';
+import '../../features/auth/screens/register_screen.dart';
 import '../../features/splash/splash_screen.dart';
 import 'placeholder_screen.dart';
 
@@ -45,16 +48,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/splash', builder: (context, state) => const _SplashGate()),
       GoRoute(
         path: '/login',
-        builder: (context, state) => const PlaceholderScreen(title: 'Đăng nhập'),
+        builder: (context, state) => LoginScreen(from: safeFrom(state.uri.queryParameters['from'])),
       ),
       GoRoute(
         path: '/register',
-        builder: (context, state) => const PlaceholderScreen(title: 'Đăng ký'),
+        builder: (context, state) =>
+            RegisterScreen(from: safeFrom(state.uri.queryParameters['from'])),
       ),
-      GoRoute(
-        path: '/forgot',
-        builder: (context, state) => const PlaceholderScreen(title: 'Quên mật khẩu'),
-      ),
+      GoRoute(path: '/forgot', builder: (context, state) => const ForgotPasswordScreen()),
       GoRoute(
         path: '/join',
         builder: (context, state) => PlaceholderScreen(
@@ -73,8 +74,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'new',
-                    builder: (context, state) =>
-                        const PlaceholderScreen(title: 'Tạo chuyến đi'),
+                    builder: (context, state) => const PlaceholderScreen(title: 'Tạo chuyến đi'),
                   ),
                   GoRoute(
                     path: ':id',
@@ -179,7 +179,11 @@ class _TripDetailPlaceholder extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Chuyến đi'),
           bottom: const TabBar(
-            tabs: [Tab(text: 'Lịch trình'), Tab(text: 'Bản đồ'), Tab(text: 'Thành viên')],
+            tabs: [
+              Tab(text: 'Lịch trình'),
+              Tab(text: 'Bản đồ'),
+              Tab(text: 'Thành viên'),
+            ],
           ),
         ),
         body: TabBarView(

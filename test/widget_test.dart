@@ -20,6 +20,6 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 1200)); // hết thời gian splash
     await tester.pumpAndSettle();
-    expect(find.text('Đăng nhập'), findsWidgets);
+    expect(find.text('Chào mừng trở lại'), findsOneWidget);
   });
 }
