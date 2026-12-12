@@ -16,6 +16,7 @@ class FakeAuthRepository implements AuthRepository {
   final calls = <String>[];
   ApiError? loginError;
   ApiError? resetError;
+  Me? meOverride;
 
   TokenPair _pair(String name) => TokenPair.fromJson(tokenPairJson(name: name));
 
@@ -48,7 +49,7 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<Me> me() async => _pair('An').user;
+  Future<Me> me() async => meOverride ?? _pair('An').user;
 
   @override
   Future<void> logout(String refreshToken) async => calls.add('logout');
