@@ -1,0 +1,313 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/api/api_error.dart';
+import '../map/map_view.dart';
+import '../trips/models.dart';
+import 'places_repository.dart';
+
+/// Search Google Places (through the backend) and return the chosen place, or a pin dropped
+/// by hand on the map. [near] biases results; [initialCategory] runs a category search first.
+Future<Place?> showPlaceSearchSheet(
+  BuildContext context, {
+  LatLng? near,
+  PlaceCategory? initialCategory,
+}) => showModalBottomSheet<Place>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (context) => PlaceSearchSheet(near: near, initialCategory: initialCategory),
+);
+
+class PlaceSearchSheet extends ConsumerStatefulWidget {
+  const PlaceSearchSheet({super.key, this.near, this.initialCategory});
+
+  final LatLng? near;
+  final PlaceCategory? initialCategory;
+
+  @override
+  ConsumerState<PlaceSearchSheet> createState() => _PlaceSearchSheetState();
+}
+
+class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
+  static const debounce = Duration(milliseconds: 300);
+
+  final _query = TextEditingController();
+  Timer? _debounce;
+  String _sessionToken = newSessionToken();
+  PlaceCategory? _category;
+  List<PlaceSuggestion> _suggestions = const [];
+  List<Place> _results = const [];
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final category = widget.initialCategory;
+    if (category != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _searchCategory(category));
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    super.dispose();
+  }
+
+  PlacesRepository get _repo => ref.read(placesRepositoryProvider);
+
+  Future<void> _guard(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _onChanged(String text) {
+    _debounce?.cancel();
+    _category = null;
+    final query = text.trim();
+    if (query.length < 2) {
+      setState(() {
+        _suggestions = const [];
+        _results = const [];
+      });
+      return;
+    }
+    _debounce = Timer(debounce, () => _autocomplete(query));
+  }
+
+  Future<void> _autocomplete(String query) => _guard(() async {
+    final suggestions = await _repo.autocomplete(
+      query,
+      lat: widget.near?.latitude,
+      lng: widget.near?.longitude,
+      sessionToken: _sessionToken,
+    );
+    if (mounted) {
+      setState(() {
+        _suggestions = suggestions;
+        _results = const [];
+      });
+    }
+  });
+
+  Future<void> _searchCategory(PlaceCategory category) => _guard(() async {
+    setState(() => _category = category);
+    final text = _query.text.trim();
+    final results = await _repo.search(
+      text.isEmpty ? category.query : text,
+      type: category.type,
+      lat: widget.near?.latitude,
+      lng: widget.near?.longitude,
+    );
+    if (mounted) {
+      setState(() {
+        _results = results;
+        _suggestions = const [];
+      });
+    }
+  });
+
+  Future<void> _pickSuggestion(PlaceSuggestion suggestion) => _guard(() async {
+    final navigator = Navigator.of(context);
+    final place = await _repo.details(suggestion.googlePlaceId, sessionToken: _sessionToken);
+    _sessionToken = newSessionToken(); // the session ends with a details call
+    navigator.pop(place);
+  });
+
+  Future<void> _pinOnMap() async {
+    final navigator = Navigator.of(context);
+    final place = await Navigator.of(context)
+        .push<Place>(MaterialPageRoute(builder: (_) => PinPickerScreen(start: widget.near)));
+    if (place != null) navigator.pop(place);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.85,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                key: const Key('place.query'),
+                controller: _query,
+                autofocus: widget.initialCategory == null,
+                decoration: InputDecoration(
+                  hintText: 'Tìm địa điểm, quán ăn…',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _busy
+                      ? const Padding(
+                          padding: EdgeInsets.all(14),
+                          child: SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : null,
+                  border: const OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                ),
+                onChanged: _onChanged,
+              ),
+            ),
+            SizedBox(
+              height: 52,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                children: [
+                  for (final category in PlaceCategory.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        key: Key('place.category.${category.name}'),
+                        label: Text(category.label),
+                        selected: _category == category,
+                        onSelected: (_) => _searchCategory(category),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              ),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final s in _suggestions)
+                    ListTile(
+                      leading: const Icon(Icons.place_outlined),
+                      title: Text(s.mainText),
+                      subtitle: s.secondaryText == null ? null : Text(s.secondaryText!),
+                      onTap: _busy ? null : () => _pickSuggestion(s),
+                    ),
+                  for (final p in _results)
+                    ListTile(
+                      leading: const Icon(Icons.place),
+                      title: Text(p.name),
+                      subtitle: Text(
+                        [
+                          if (p.rating != null)
+                            '★ ${p.rating!.toStringAsFixed(1)} (${p.ratingCount ?? 0})',
+                          ?p.address,
+                        ].join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () => Navigator.pop(context, p),
+                    ),
+                  ListTile(
+                    key: const Key('place.pin'),
+                    leading: const Icon(Icons.push_pin_outlined),
+                    title: const Text('Ghim trên bản đồ'),
+                    subtitle: const Text('Chọn vị trí bằng tay'),
+                    onTap: _pinOnMap,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-screen map: long-press to drop a pin, name it, confirm.
+class PinPickerScreen extends ConsumerStatefulWidget {
+  const PinPickerScreen({super.key, this.start});
+
+  final LatLng? start;
+
+  @override
+  ConsumerState<PinPickerScreen> createState() => _PinPickerScreenState();
+}
+
+class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
+  late LatLng? _pin = widget.start;
+  final _name = TextEditingController(text: 'Điểm đã ghim');
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final buildMap = ref.watch(mapViewBuilderProvider);
+    final pin = _pin;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ghim trên bản đồ')),
+      body: Column(
+        children: [
+          Expanded(
+            child: buildMap(
+              MapViewData(
+                markers: const [],
+                route: const [],
+                pins: pin == null ? const [] : [pin],
+                myLocationEnabled: false,
+                focus: pin,
+                onLongPress: (position) => setState(() => _pin = position),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Text(
+                  pin == null
+                      ? 'Nhấn giữ trên bản đồ để đặt ghim'
+                      : 'Đã chọn ${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)}',
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _name,
+                  decoration: const InputDecoration(labelText: 'Tên địa điểm'),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: pin == null || _name.text.trim().isEmpty
+                        ? null
+                        : () => Navigator.pop(
+                            context,
+                            Place(name: _name.text.trim(), lat: pin.latitude, lng: pin.longitude),
+                          ),
+                    child: const Text('Dùng vị trí này'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

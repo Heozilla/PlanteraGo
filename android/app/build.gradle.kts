@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Google Maps key for the Android SDK: MAPS_API_KEY in android/local.properties (never
+// committed) or -PMAPS_API_KEY=... . Without it the map shows no tiles.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val mapsApiKey: String =
+    (project.findProperty("MAPS_API_KEY") as String?)
+        ?: localProperties.getProperty("MAPS_API_KEY")
+        ?: "MISSING_MAPS_API_KEY"
 
 android {
     namespace = "com.planterago.app"
@@ -31,6 +44,7 @@ android {
         // Build with -PwebDomain=example.com to use your own domain.
         manifestPlaceholders["webDomain"] =
             (project.findProperty("webDomain") as String?) ?: "planterago.vn"
+        manifestPlaceholders["mapsApiKey"] = mapsApiKey
     }
 
     buildTypes {

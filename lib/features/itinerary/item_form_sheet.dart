@@ -1,10 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
+import '../places/place_search_sheet.dart';
 import '../trips/models.dart';
 import 'item_tile.dart';
 import 'models.dart';
@@ -17,11 +19,14 @@ Future<bool?> showItemForm(
   required List<DateTime> days,
   required DateTime day,
   Item? item,
+  Place? place,
+  LatLng? near,
 }) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (context) => ItemFormSheet(tripId: tripId, days: days, day: day, item: item),
+  builder: (context) =>
+      ItemFormSheet(tripId: tripId, days: days, day: day, item: item, place: place, near: near),
 );
 
 /// Read-only view of an item, for viewers and offline mode.
@@ -74,12 +79,20 @@ class ItemFormSheet extends ConsumerStatefulWidget {
     required this.days,
     required this.day,
     this.item,
+    this.place,
+    this.near,
   });
 
   final String tripId;
   final List<DateTime> days;
   final DateTime day;
   final Item? item;
+
+  /// Pre-filled place for a new item (e.g. a pin dropped on the map).
+  final Place? place;
+
+  /// Biases place search (the trip's destination).
+  final LatLng? near;
 
   @override
   ConsumerState<ItemFormSheet> createState() => ItemFormSheetState();
@@ -105,6 +118,7 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
   void initState() {
     super.initState();
     _day = widget.day;
+    _place = widget.place;
     if (widget.item != null) _fill(widget.item!);
   }
 
@@ -126,6 +140,18 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
     _end = item.endTime;
     _kind = item.kind;
     _place = item.place;
+  }
+
+  Future<void> _pickPlace() async {
+    final current = _place;
+    final near = widget.near ?? (current == null ? null : LatLng(current.lat, current.lng));
+    final place = await showPlaceSearchSheet(context, near: near);
+    if (place != null && mounted) {
+      setState(() {
+        _place = place;
+        if (_title.text.trim().isEmpty) _title.text = place.name;
+      });
+    }
   }
 
   /// Used by the time pickers, and by tests.
@@ -352,9 +378,17 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              if (_place == null)
+                OutlinedButton.icon(
+                  key: const Key('item.place'),
+                  onPressed: _busy ? null : _pickPlace,
+                  icon: const Icon(Icons.add_location_alt_outlined),
+                  label: const Text('Thêm địa điểm'),
+                ),
               if (_place != null) ...[
-                const SizedBox(height: 12),
                 ListTile(
+                  onTap: _busy ? null : _pickPlace,
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.place_outlined),
                   title: Text(_place!.name),

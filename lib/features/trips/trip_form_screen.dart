@@ -10,6 +10,7 @@ import '../../core/media/upload_image.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
 import '../itinerary/trip_detail_controller.dart';
+import '../places/place_search_sheet.dart';
 import '../provinces/provinces.dart';
 import 'models.dart';
 import 'province_picker.dart';
@@ -50,6 +51,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
   String? _coverKey;
   String? _coverPath;
   bool _removeCover = false;
+  Place? _destination;
 
   bool _busy = false;
   String? _error;
@@ -77,6 +79,12 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     _coverKey = null;
     _coverPath = null;
     _removeCover = false;
+    _destination = trip.destination;
+  }
+
+  Future<void> _pickDestination() async {
+    final place = await showPlaceSearchSheet(context);
+    if (place != null && mounted) setState(() => _destination = place);
   }
 
   Future<void> _pickDates() async {
@@ -126,6 +134,9 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     if (_start != original.startDate) 'start_date': apiDate(_start!),
     if (_end != original.endDate) 'end_date': apiDate(_end!),
     if (_coverKey != null) 'cover_key': _coverKey else if (_removeCover) 'cover_key': null,
+    if (_destination?.googlePlaceId != original.destination?.googlePlaceId ||
+        _destination?.lat != original.destination?.lat)
+      'destination': _destination?.toInput(),
   };
 
   Future<void> _save({bool confirmDeleteItems = false}) async {
@@ -150,6 +161,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
             startDate: _start!,
             endDate: _end!,
             coverKey: _coverKey,
+            destination: _destination,
           ),
         );
       } else {
@@ -353,6 +365,23 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
                 error: datesError,
                 onTap: _busy ? null : _pickDates,
               ),
+              const SizedBox(height: 16),
+              _PickerField(
+                key: const Key('trip.destination'),
+                icon: Icons.location_city_outlined,
+                label: 'Địa điểm cụ thể (không bắt buộc)',
+                value: _destination?.name,
+                error: null,
+                onTap: _busy ? null : _pickDestination,
+              ),
+              if (_destination != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _busy ? null : () => setState(() => _destination = null),
+                    child: const Text('Bỏ địa điểm'),
+                  ),
+                ),
               const SizedBox(height: 24),
               PrimaryButton(
                 key: const Key('trip.save'),

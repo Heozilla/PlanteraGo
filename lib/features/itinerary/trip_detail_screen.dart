@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
 import '../trips/trips_repository.dart';
+
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+import '../map/trip_map_tab.dart';
 import '../members/members_tab.dart';
 import 'changes_poller.dart';
 import 'day_timeline.dart';
@@ -64,7 +68,13 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
       days: detail.trip.days,
       day: item.day,
       item: item,
+      near: _near(detail),
     );
+  }
+
+  LatLng? _near(TripDetail detail) {
+    final destination = detail.trip.destination;
+    return destination == null ? null : LatLng(destination.lat, destination.lng);
   }
 
   Future<void> _addItem(TripDetail detail) async {
@@ -74,6 +84,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
       tripId: widget.tripId,
       days: days,
       day: days[(_dayIndex ?? 0).clamp(0, days.length - 1)],
+      near: _near(detail),
     );
   }
 
@@ -170,34 +181,13 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                     onItemTap: (item) => _openItem(detail, item),
                     onRefresh: _poller.pollNow,
                   ),
-                  const _ComingSoon(icon: Icons.map_outlined, text: 'Bản đồ hành trình'),
+                  TripMapTab(detail: detail),
                   MembersTab(detail: detail),
                 ],
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
-          const SizedBox(height: 8),
-          Text(text),
-        ],
       ),
     );
   }
