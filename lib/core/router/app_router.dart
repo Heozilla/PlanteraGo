@@ -11,6 +11,7 @@ import '../../features/profile/change_password_screen.dart';
 import '../../features/profile/delete_account_screen.dart';
 import '../../features/profile/edit_profile_screen.dart';
 import '../../features/profile/me_screen.dart';
+import '../../features/provinces/visited_map_screen.dart';
 import '../../features/splash/splash_screen.dart';
 import 'placeholder_screen.dart';
 
@@ -108,6 +109,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) => const ChangePasswordScreen(),
                   ),
                   GoRoute(path: 'delete', builder: (context, state) => const DeleteAccountScreen()),
+                  GoRoute(path: 'provinces', builder: (context, state) => const VisitedMapScreen()),
                 ],
               ),
             ],

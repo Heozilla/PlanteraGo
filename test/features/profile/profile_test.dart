@@ -11,10 +11,12 @@ import 'package:planterago/features/auth/data/auth_repository.dart';
 import 'package:planterago/features/auth/data/google_auth.dart';
 import 'package:planterago/features/auth/data/models.dart';
 import 'package:planterago/features/profile/profile_repository.dart';
+import 'package:planterago/features/provinces/visited_repository.dart';
 import 'package:planterago/main.dart';
 
 import '../../core/fake_adapter.dart';
 import '../auth/auth_screens_test.dart' show FakeAuthRepository, FakeGoogleAuth;
+import '../provinces/province_map_test.dart' show FakeVisitedRepository;
 
 Me me({bool hasPassword = true, bool hasGoogle = false, String name = 'An'}) =>
     Me.fromJson({...meJson(name: name), 'has_password': hasPassword, 'has_google': hasGoogle});
@@ -33,10 +35,7 @@ class FakeProfileRepository implements ProfileRepository {
     bool removeAvatar = false,
   }) async {
     calls.add('update $displayName $avatarKey $removeAvatar');
-    current = Me.fromJson({
-      ...current.toJson(),
-      'display_name': ?displayName,
-    });
+    current = Me.fromJson({...current.toJson(), 'display_name': ?displayName});
     return current;
   }
 
@@ -85,6 +84,7 @@ class Harness {
       googleAuthProvider.overrideWithValue(google),
       profileRepositoryProvider.overrideWithValue(profile),
       linkOpenerProvider.overrideWithValue(links),
+      visitedRepositoryProvider.overrideWithValue(FakeVisitedRepository()),
     ],
   );
 
@@ -93,6 +93,10 @@ class Harness {
   /// Signed in as the harness user, on the "Tôi" tab (or [path]).
   Future<void> open([String path = '/me']) async {
     addTearDown(container.dispose);
+    // A phone screen (360 x 800 logical pixels).
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     await store.save(
       TokenPair(accessToken: 'a', refreshToken: 'r', expiresIn: 900, user: profile.current),
     );
