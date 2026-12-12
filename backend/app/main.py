@@ -12,6 +12,7 @@ from app.api.health import router as health_router
 from app.core.config import Settings, load_settings
 from app.core.db import create_engine, create_sessionmaker
 from app.core.errors import register_error_handlers
+from app.core.logging import configure_logging
 from app.modules.auth.router import router as auth_router
 from app.modules.invites.router import router as invites_router
 from app.modules.itinerary.router import router as itinerary_router
@@ -27,6 +28,7 @@ API_V1_PREFIX = "/api/v1"
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
+    configure_logging(settings.log_level)
     app = FastAPI(title="PlanteraGo API", version=settings.app_version)
     app.state.settings = settings
     app.state.engine = create_engine(settings)
