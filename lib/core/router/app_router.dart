@@ -12,6 +12,8 @@ import '../../features/profile/delete_account_screen.dart';
 import '../../features/profile/edit_profile_screen.dart';
 import '../../features/profile/me_screen.dart';
 import '../../features/provinces/visited_map_screen.dart';
+import '../../features/trips/trip_form_screen.dart';
+import '../../features/trips/trips_list_screen.dart';
 import '../../features/splash/splash_screen.dart';
 import 'placeholder_screen.dart';
 
@@ -75,12 +77,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/trips',
-                builder: (context, state) => const PlaceholderScreen(title: 'Chuyến đi'),
+                builder: (context, state) => const TripsListScreen(),
                 routes: [
-                  GoRoute(
-                    path: 'new',
-                    builder: (context, state) => const PlaceholderScreen(title: 'Tạo chuyến đi'),
-                  ),
+                  GoRoute(path: 'new', builder: (context, state) => const TripFormScreen()),
                   GoRoute(
                     path: ':id',
                     builder: (context, state) =>
@@ -89,7 +88,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: 'edit',
                         builder: (context, state) =>
-                            const PlaceholderScreen(title: 'Sửa chuyến đi'),
+                            TripFormScreen(tripId: state.pathParameters['id']),
                       ),
                     ],
                   ),
