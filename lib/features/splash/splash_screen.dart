@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -10,10 +10,14 @@ import '../../core/theme/app_colors.dart';
 /// Bắt đầu bằng đúng màu splash native nên chuyển cảnh không bị giật,
 /// sau đó gradient thương hiệu hiện dần, logo nảy nhẹ và chữ trượt lên.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, required this.next, this.duration = const Duration(milliseconds: 2600)});
+  const SplashScreen({
+    super.key,
+    required this.onFinished,
+    this.duration = const Duration(milliseconds: 2600),
+  });
 
-  /// Màn hình mở ra sau khi splash kết thúc.
-  final WidgetBuilder next;
+  /// Gọi khi hiệu ứng kết thúc; nơi gọi quyết định đi tiếp tới đâu (router).
+  final VoidCallback onFinished;
   final Duration duration;
 
   @override
@@ -51,19 +55,9 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
   @override
   void initState() {
     super.initState();
-    Future.delayed(widget.duration, _goNext);
-  }
-
-  void _goNext() {
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (context, _, _) => widget.next(context),
-        transitionsBuilder: (context, animation, _, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
+    Future.delayed(widget.duration, () {
+      if (mounted) widget.onFinished();
+    });
   }
 
   @override
