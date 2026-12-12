@@ -1,4 +1,3 @@
-
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planterago/core/api/api_client.dart';
@@ -60,8 +59,8 @@ void main() {
       onSessionExpired: () => loggedOut++,
     );
 
-    final error = await apiCall(() => dio.get<Object?>('/trips')).then<Object?>((_) => null,
-        onError: (Object e) => e);
+    final error = await apiCall(() => dio.get<Object?>('/trips'))
+        .then<Object?>((_) => null, onError: (Object e) => e);
 
     expect(error, isA<ApiError>().having((e) => e.code, 'code', 'session_expired'));
     expect(loggedOut, 1);
@@ -73,15 +72,18 @@ void main() {
   test('no refresh without a stored refresh token, nor for auth endpoints', () async {
     final store = await storeWith(access: null, refresh: null);
     final adapter = FakeAdapter(
-      (request) async => FakeResponse(401, apiError('invalid_credentials', 'Email hoặc mật khẩu không đúng')),
+      (request) async =>
+          FakeResponse(401, apiError('invalid_credentials', 'Email hoặc mật khẩu không đúng')),
     );
     final dio = buildApiClient(baseUrl: base, store: store, adapter: adapter);
 
     await expectLater(
       apiCall(() => dio.post<Object?>('/auth/login', data: {'email': 'a', 'password': 'b'})),
-      throwsA(isA<ApiError>()
-          .having((e) => e.code, 'code', 'invalid_credentials')
-          .having((e) => e.status, 'status', 401)),
+      throwsA(
+        isA<ApiError>()
+            .having((e) => e.code, 'code', 'invalid_credentials')
+            .having((e) => e.status, 'status', 401),
+      ),
     );
     expect(adapter.callsTo('/auth/refresh'), 0);
     expect(adapter.requests.single.headers.containsKey('Authorization'), isFalse);
@@ -89,38 +91,44 @@ void main() {
 
   test('error_body_maps_to_ApiError', () async {
     final store = await storeWith();
-    final adapter = FakeAdapter((request) async => FakeResponse(
-          409,
-          apiError('version_conflict', 'Có người vừa sửa mục này', {
-            'current': {'version': 3},
-          }),
-        ));
+    final adapter = FakeAdapter(
+      (request) async => FakeResponse(
+        409,
+        apiError('version_conflict', 'Có người vừa sửa mục này', {
+          'current': {'version': 3},
+        }),
+      ),
+    );
     final dio = buildApiClient(baseUrl: base, store: store, adapter: adapter);
 
     await expectLater(
       apiCall(() => dio.patch<Object?>('/trips/1', data: {'version': 2})),
-      throwsA(isA<ApiError>()
-          .having((e) => e.code, 'code', 'version_conflict')
-          .having((e) => e.message, 'message', 'Có người vừa sửa mục này')
-          .having((e) => e.status, 'status', 409)
-          .having((e) => e.extra?['current'], 'extra.current', {'version': 3})),
+      throwsA(
+        isA<ApiError>()
+            .having((e) => e.code, 'code', 'version_conflict')
+            .having((e) => e.message, 'message', 'Có người vừa sửa mục này')
+            .having((e) => e.status, 'status', 409)
+            .having((e) => e.extra?['current'], 'extra.current', {'version': 3}),
+      ),
     );
     expect(adapter.requests.single.headers['Authorization'], 'Bearer access-1');
   });
 
   test('network failure maps to ApiError network', () async {
     final store = await storeWith();
-    final adapter = FakeAdapter((request) async => throw DioException.connectionError(
-          requestOptions: request,
-          reason: 'offline',
-        ));
+    final adapter = FakeAdapter(
+      (request) async =>
+          throw DioException.connectionError(requestOptions: request, reason: 'offline'),
+    );
     final dio = buildApiClient(baseUrl: base, store: store, adapter: adapter);
 
     await expectLater(
       apiCall(() => dio.get<Object?>('/trips')),
-      throwsA(isA<ApiError>()
-          .having((e) => e.code, 'code', 'network')
-          .having((e) => e.message, 'message', 'Không có kết nối mạng')),
+      throwsA(
+        isA<ApiError>()
+            .having((e) => e.code, 'code', 'network')
+            .having((e) => e.message, 'message', 'Không có kết nối mạng'),
+      ),
     );
   });
 
@@ -131,9 +139,11 @@ void main() {
 
     await expectLater(
       apiCall(() => dio.get<Object?>('/trips')),
-      throwsA(isA<ApiError>()
-          .having((e) => e.code, 'code', 'server_error')
-          .having((e) => e.status, 'status', 502)),
+      throwsA(
+        isA<ApiError>()
+            .having((e) => e.code, 'code', 'server_error')
+            .having((e) => e.status, 'status', 502),
+      ),
     );
   });
 }
