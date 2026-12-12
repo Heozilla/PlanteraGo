@@ -1,0 +1,414 @@
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/api/api_error.dart';
+import '../../core/format.dart';
+import '../../core/media/upload_image.dart';
+import '../../core/widgets/app_text_field.dart';
+import '../../core/widgets/primary_button.dart';
+import '../provinces/provinces.dart';
+import 'models.dart';
+import 'province_picker.dart';
+import 'trip_card.dart';
+import 'trips_repository.dart';
+
+const maxTripDays = 30;
+const maxTripNameLength = 80;
+
+/// The same rules as the backend: end not before start, at most 30 days.
+String? validateTripDates(DateTime? start, DateTime? end) {
+  if (start == null || end == null) return 'Vui lòng chọn ngày đi và ngày về';
+  if (end.isBefore(start)) return 'Ngày kết thúc không được trước ngày bắt đầu';
+  if (tripDays(start, end) > maxTripDays) return 'Chuyến đi dài tối đa $maxTripDays ngày';
+  return null;
+}
+
+/// Create a trip, or edit one when [tripId] is given (editors and owner only).
+class TripFormScreen extends ConsumerStatefulWidget {
+  const TripFormScreen({super.key, this.tripId});
+
+  final String? tripId;
+
+  @override
+  ConsumerState<TripFormScreen> createState() => TripFormScreenState();
+}
+
+class TripFormScreenState extends ConsumerState<TripFormScreen> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  String? _provinceCode;
+  DateTime? _start;
+  DateTime? _end;
+  bool _submitted = false;
+
+  /// The trip as last loaded (edit mode): its version is sent with the update.
+  Trip? _original;
+  String? _coverKey;
+  String? _coverPath;
+  bool _removeCover = false;
+
+  bool _busy = false;
+  String? _error;
+
+  bool get _editing => widget.tripId != null;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  /// Used by the date picker, and by tests.
+  void setDates(DateTime start, DateTime end) => setState(() {
+    _start = start;
+    _end = end;
+  });
+
+  void _fillFrom(Trip trip) {
+    _original = trip;
+    _name.text = trip.name;
+    _provinceCode = trip.provinceCode;
+    _start = trip.startDate;
+    _end = trip.endDate;
+    _coverKey = null;
+    _coverPath = null;
+    _removeCover = false;
+  }
+
+  Future<void> _pickDates() async {
+    final today = ref.read(todayProvider);
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(today.year - 3),
+      lastDate: DateTime(today.year + 3, 12, 31),
+      initialDateRange: _start != null && _end != null
+          ? DateTimeRange(start: _start!, end: _end!)
+          : null,
+      helpText: 'Chọn ngày đi và ngày về',
+      saveText: 'Xong',
+    );
+    if (range != null) setDates(range.start, range.end);
+  }
+
+  Future<void> _pickProvince() async {
+    final code = await showProvincePicker(context, selected: _provinceCode);
+    if (code != null) setState(() => _provinceCode = code);
+  }
+
+  Future<void> _pickCover() async {
+    final file = await pickPhoto();
+    if (file == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final key = await ref.read(imageUploaderProvider).upload(file, purpose: 'trip_cover');
+      setState(() {
+        _coverKey = key;
+        _coverPath = file.path;
+        _removeCover = false;
+      });
+    } on ApiError catch (e) {
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Map<String, dynamic> _changes(Trip original) => {
+    if (_name.text.trim() != original.name) 'name': _name.text.trim(),
+    if (_provinceCode != original.provinceCode) 'province_code': _provinceCode,
+    if (_start != original.startDate) 'start_date': apiDate(_start!),
+    if (_end != original.endDate) 'end_date': apiDate(_end!),
+    if (_coverKey != null) 'cover_key': _coverKey else if (_removeCover) 'cover_key': null,
+  };
+
+  Future<void> _save({bool confirmDeleteItems = false}) async {
+    setState(() => _submitted = true);
+    final datesError = validateTripDates(_start, _end);
+    if (!_form.currentState!.validate() || _provinceCode == null || datesError != null) return;
+    if (_busy) return;
+    final router = GoRouter.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final repo = ref.read(tripsRepositoryProvider);
+      final Trip saved;
+      final original = _original;
+      if (original == null) {
+        saved = await repo.create(
+          TripDraft(
+            name: _name.text.trim(),
+            provinceCode: _provinceCode!,
+            startDate: _start!,
+            endDate: _end!,
+            coverKey: _coverKey,
+          ),
+        );
+      } else {
+        final changes = _changes(original);
+        saved = changes.isEmpty
+            ? original
+            : await repo.update(
+                original.id,
+                version: original.version,
+                changes: changes,
+                confirmDeleteItems: confirmDeleteItems,
+              );
+        ref.invalidate(tripProvider(original.id));
+      }
+      ref.invalidate(tripsProvider);
+      router.go('/trips/${saved.id}');
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (e.code == 'version_conflict') {
+        await _onConflict(e);
+      } else if (e.code == 'items_outside_range') {
+        await _onShrink(e);
+      } else {
+        setState(() => _error = e.message);
+      }
+      return;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _onConflict(ApiError e) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Có người vừa sửa chuyến đi này'),
+        content: const Text(
+          'Chuyến đi đã được thay đổi trên máy khác. Tải bản mới nhất rồi sửa lại nếu cần.',
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Tải lại')),
+        ],
+      ),
+    );
+    final current = e.extra?['current'];
+    if (!mounted) return;
+    if (current is Map<String, dynamic>) {
+      setState(() => _fillFrom(Trip.fromJson(current)));
+    } else {
+      final trip = await ref.refresh(tripProvider(widget.tripId!).future);
+      if (mounted) setState(() => _fillFrom(trip));
+    }
+  }
+
+  Future<void> _onShrink(ApiError e) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xoá các mục ngoài ngày mới?'),
+        content: Text('${e.message}. Các mục này sẽ bị xoá nếu bạn tiếp tục.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
+          FilledButton(
+            key: const Key('trip.confirmShrink'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xoá và lưu'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await _save(confirmDeleteItems: true);
+  }
+
+  Future<void> _delete(Trip trip) async {
+    final router = GoRouter.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xoá chuyến đi?'),
+        content: Text(
+          '"${trip.name}" sẽ bị xoá với mọi thành viên, kể cả lịch trình. Không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
+          FilledButton(
+            key: const Key('trip.confirmDelete'),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xoá'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(tripsRepositoryProvider).delete(trip.id);
+      ref.invalidate(tripsProvider);
+      router.go('/trips');
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_editing) return _scaffold('Tạo chuyến đi', null);
+    final trip = ref.watch(tripProvider(widget.tripId!));
+    return switch (trip) {
+      AsyncData(value: final t) when !t.myRole.canEdit => Scaffold(
+        appBar: AppBar(title: const Text('Sửa chuyến đi')),
+        body: const Center(child: Text('Bạn chỉ có quyền xem chuyến đi này')),
+      ),
+      AsyncData(value: final t) => () {
+        if (_original == null) _fillFrom(t);
+        return _scaffold('Sửa chuyến đi', t);
+      }(),
+      AsyncError(:final error) => Scaffold(
+        appBar: AppBar(title: const Text('Sửa chuyến đi')),
+        body: Center(child: Text(error is ApiError ? error.message : 'Không tải được chuyến đi')),
+      ),
+      _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
+    };
+  }
+
+  Widget _scaffold(String title, Trip? trip) {
+    final theme = Theme.of(context);
+    final province = _provinceCode == null ? null : kProvinceByCode[_provinceCode!];
+    final datesError = _submitted ? validateTripDates(_start, _end) : null;
+    final hasCover =
+        !_removeCover && (_coverPath != null || (trip?.coverUrl != null && _coverKey == null));
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: _coverPath != null
+                    ? SizedBox(height: 160, child: Image.file(File(_coverPath!), fit: BoxFit.cover))
+                    : TripCover(url: _removeCover ? null : trip?.coverUrl, height: 160),
+              ),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _busy ? null : _pickCover,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(hasCover ? 'Đổi ảnh bìa' : 'Thêm ảnh bìa'),
+                  ),
+                  if (hasCover)
+                    TextButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _removeCover = true;
+                              _coverKey = null;
+                              _coverPath = null;
+                            }),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Gỡ ảnh'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FormErrorBanner(_error),
+              AppTextField(
+                key: const Key('trip.name'),
+                controller: _name,
+                label: 'Tên chuyến đi',
+                icon: Icons.edit_outlined,
+                maxLength: maxTripNameLength,
+                enabled: !_busy,
+                validator: (value) =>
+                    (value ?? '').trim().isEmpty ? 'Vui lòng nhập tên chuyến đi' : null,
+              ),
+              const SizedBox(height: 16),
+              _PickerField(
+                key: const Key('trip.province'),
+                icon: Icons.place_outlined,
+                label: 'Tỉnh/thành điểm đến',
+                value: province?.shortName,
+                error: _submitted && _provinceCode == null ? 'Vui lòng chọn tỉnh/thành' : null,
+                onTap: _busy ? null : _pickProvince,
+              ),
+              const SizedBox(height: 16),
+              _PickerField(
+                key: const Key('trip.dates'),
+                icon: Icons.date_range,
+                label: 'Ngày đi – ngày về',
+                value: _start != null && _end != null
+                    ? '${formatDateRange(_start!, _end!)} · ${tripDays(_start!, _end!)} ngày'
+                    : null,
+                error: datesError,
+                onTap: _busy ? null : _pickDates,
+              ),
+              const SizedBox(height: 24),
+              PrimaryButton(
+                key: const Key('trip.save'),
+                label: _editing ? 'Lưu thay đổi' : 'Tạo chuyến đi',
+                busy: _busy,
+                onPressed: _save,
+              ),
+              if (trip != null && trip.myRole.isOwner) ...[
+                const SizedBox(height: 24),
+                TextButton.icon(
+                  key: const Key('trip.delete'),
+                  style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+                  onPressed: _busy ? null : () => _delete(trip),
+                  icon: const Icon(Icons.delete_forever_outlined),
+                  label: const Text('Xoá chuyến đi'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Looks like a text field; opens a picker when tapped.
+class _PickerField extends StatelessWidget {
+  const _PickerField({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.error,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final String? error;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: InputDecorator(
+        isEmpty: value == null,
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: error,
+          prefixIcon: Icon(icon),
+          suffixIcon: const Icon(Icons.expand_more),
+          border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+        ),
+        child: value == null ? null : Text(value!),
+      ),
+    );
+  }
+}
