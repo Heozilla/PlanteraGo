@@ -1,9 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Calls the PlanteraGo API and Google services. -->
         <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Asked only when the user taps "Vị trí của tôi" on the trip map. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Added by flutter_secure_storage for biometric unlock, which PlanteraGo does not use. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove"/>
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove"/>
     <application
         android:label="PlanteraGo"
         android:name="${applicationName}"

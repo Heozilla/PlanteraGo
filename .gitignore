@@ -50,3 +50,10 @@ app.*.map.json
 # Production secrets (see docs/deploy.md)
 infra/*.env
 !infra/example.prod.env
+
+# Signing keys and local secrets (see docs/play-release.md and docs/deploy.md)
+android/key.properties
+android/local.properties
+*.jks
+*.keystore
+backend/.env

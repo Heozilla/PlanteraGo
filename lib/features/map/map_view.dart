@@ -99,6 +99,7 @@ class _GoogleMapViewState extends State<GoogleMapView> {
       initialCameraPosition: const CameraPosition(target: vietnamCenter, zoom: 5),
       myLocationEnabled: data.myLocationEnabled,
       myLocationButtonEnabled: false,
+      zoomControlsEnabled: false,
       mapToolbarEnabled: false,
       onMapCreated: (controller) {
         _controller = controller;
