@@ -1,19 +1,53 @@
 # PlanteraGo
 
-App lên lịch trình du lịch nhóm & chia sẻ hành trình (Flutter).
+App Android lên lịch trình du lịch nhóm trong Việt Nam và chia sẻ hành trình (Flutter + FastAPI).
 
-Lên lịch trình du lịch nhóm & chia sẻ hành trình
+| Thư mục | Nội dung |
+|---|---|
+| `lib/`, `test/`, `integration_test/` | App Flutter |
+| `backend/` | API FastAPI, PostgreSQL (xem `backend/.env.example`) |
+| `infra/` | Docker Compose cho máy dev và production, Caddy |
+| `web/` | Trang tĩnh: chính sách quyền riêng tư, `assetlinks.json` |
+| `docs/` | Thiết kế, kế hoạch, triển khai (`deploy.md`), phát hành Play (`play-release.md`), chạy thử (`e2e-checklist.md`) |
 
-## Getting Started
+## Chạy trên máy dev
 
-This project is a starting point for a Flutter application.
+**1. Database** (Docker Desktop phải đang mở; đổi cổng nếu 5432 đã bận):
 
-A few resources to get you started if this is your first Flutter project:
+```powershell
+$env:PLANTERAGO_DB_PORT="5433"; docker compose -f infra/docker-compose.yml up -d --wait db
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+**2. Backend** (trong `backend/`, đã có `.env` chép từ `.env.example`, `DATABASE_URL` trỏ đúng cổng):
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```powershell
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Mặc định email, ảnh, Google Places và Routes đều dùng bản giả: mã khôi phục mật khẩu được in ra log của backend.
+
+**3. App** (emulator Android gọi backend trên máy qua `10.0.2.2`):
+
+```powershell
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+```
+
+Các `--dart-define` khác: `GOOGLE_WEB_CLIENT_ID` (đăng nhập Google), `PUBLIC_WEB_URL` (trang chính sách quyền riêng tư). Khoá Google Maps: `MAPS_API_KEY=...` trong `android/local.properties`.
+
+## Kiểm thử
+
+```powershell
+Set-Location backend; uv run pytest -q; uv run ruff check .
+```
+
+```powershell
+flutter analyze; flutter test
+```
+
+Chạy thử toàn bộ trên emulator với backend thật: xem `docs/e2e-checklist.md`.
+
+## Phát hành
+
+Xem `docs/deploy.md` (máy chủ) và `docs/play-release.md` (ký app, `flutter build appbundle`, Google Play).

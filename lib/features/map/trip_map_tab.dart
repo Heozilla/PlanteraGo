@@ -137,8 +137,9 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
               if (markers.isEmpty)
                 Positioned(
                   left: 16,
-                  right: 16,
-                  top: 16,
+                  // Leave room for the "Vị trí của tôi" button on the right.
+                  right: 68,
+                  top: 12,
                   child: Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
