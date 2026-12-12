@@ -19,7 +19,7 @@ abstract class TokenStore {
 /// Android Keystore-backed storage (flutter_secure_storage).
 class SecureTokenStore implements TokenStore {
   SecureTokenStore([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
   static const _access = 'access_token';

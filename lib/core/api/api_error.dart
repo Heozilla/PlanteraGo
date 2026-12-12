@@ -3,12 +3,7 @@ import 'package:dio/dio.dart';
 /// An error to show the user: the backend sends `{"error": {"code", "message", ...}}` with a
 /// Vietnamese message, so screens can display [message] as is and branch on [code].
 class ApiError implements Exception {
-  const ApiError({
-    required this.code,
-    required this.message,
-    this.status = 0,
-    this.extra,
-  });
+  const ApiError({required this.code, required this.message, this.status = 0, this.extra});
 
   final String code;
   final String message;
