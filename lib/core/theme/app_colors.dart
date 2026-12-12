@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Màu thương hiệu PlanteraGo — lấy từ logo (`design/source/logo_reference.webp`).
 abstract final class AppColors {
