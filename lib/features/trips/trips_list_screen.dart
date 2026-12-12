@@ -151,7 +151,9 @@ Future<void> showJoinCodeDialog(BuildContext context) async {
   final router = GoRouter.of(context);
   final code = await showDialog<String>(context: context, builder: (_) => const _JoinCodeDialog());
   final clean = code?.trim().toUpperCase() ?? '';
-  if (clean.isNotEmpty) router.go(Uri(path: '/join', queryParameters: {'code': clean}).toString());
+  if (clean.isNotEmpty) {
+    router.go(Uri(path: '/trips/join', queryParameters: {'code': clean}).toString());
+  }
 }
 
 class _JoinCodeDialog extends StatefulWidget {

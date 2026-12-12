@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
 import '../trips/trips_repository.dart';
+import '../members/members_tab.dart';
 import 'changes_poller.dart';
 import 'day_timeline.dart';
 import 'item_form_sheet.dart';
@@ -170,7 +171,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                     onRefresh: _poller.pollNow,
                   ),
                   const _ComingSoon(icon: Icons.map_outlined, text: 'Bản đồ hành trình'),
-                  const _ComingSoon(icon: Icons.group_outlined, text: 'Thành viên'),
+                  MembersTab(detail: detail),
                 ],
               ),
             ),

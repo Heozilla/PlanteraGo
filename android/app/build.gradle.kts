@@ -27,6 +27,10 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Domain of invite links https://<webDomain>/j/<token> (Android App Links).
+        // Build with -PwebDomain=example.com to use your own domain.
+        manifestPlaceholders["webDomain"] =
+            (project.findProperty("webDomain") as String?) ?: "planterago.vn"
     }
 
     buildTypes {
