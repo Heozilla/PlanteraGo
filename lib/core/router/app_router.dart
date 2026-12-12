@@ -8,6 +8,7 @@ import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
 import '../../features/itinerary/trip_detail_screen.dart';
+import '../../features/members/join_screen.dart';
 import '../../features/profile/change_password_screen.dart';
 import '../../features/profile/delete_account_screen.dart';
 import '../../features/profile/edit_profile_screen.dart';
@@ -16,7 +17,6 @@ import '../../features/provinces/visited_map_screen.dart';
 import '../../features/trips/trip_form_screen.dart';
 import '../../features/trips/trips_list_screen.dart';
 import '../../features/splash/splash_screen.dart';
-import 'placeholder_screen.dart';
 
 /// Routes that work without signing in.
 const publicPaths = {'/splash', '/login', '/register', '/forgot'};
@@ -64,12 +64,19 @@ final routerProvider = Provider<GoRouter>((ref) {
             RegisterScreen(from: safeFrom(state.uri.queryParameters['from'])),
       ),
       GoRoute(path: '/forgot', builder: (context, state) => const ForgotPasswordScreen()),
+      // `/join?code=|token=` and invite links https://<domain>/j/<token> (Android App Links)
+      // open the join screen inside the trips tab.
       GoRoute(
         path: '/join',
-        builder: (context, state) => PlaceholderScreen(
-          title: 'Tham gia chuyến đi',
-          note: state.uri.queryParameters['code'] ?? state.uri.queryParameters['token'],
-        ),
+        redirect: (context, state) =>
+            Uri(path: '/trips/join', queryParameters: state.uri.queryParameters).toString(),
+      ),
+      GoRoute(
+        path: '/j/:token',
+        redirect: (context, state) => Uri(
+          path: '/trips/join',
+          queryParameters: {'token': state.pathParameters['token']!},
+        ).toString(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _HomeShell(shell: shell),
@@ -81,6 +88,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => const TripsListScreen(),
                 routes: [
                   GoRoute(path: 'new', builder: (context, state) => const TripFormScreen()),
+                  GoRoute(
+                    path: 'join',
+                    builder: (context, state) => JoinScreen(
+                      code: state.uri.queryParameters['code'],
+                      token: state.uri.queryParameters['token'],
+                    ),
+                  ),
                   GoRoute(
                     path: ':id',
                     builder: (context, state) =>

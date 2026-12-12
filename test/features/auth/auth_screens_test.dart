@@ -160,7 +160,7 @@ void main() {
     await h.enter('login.password', 'matkhau123');
     await h.tapKey('login.submit');
 
-    expect(h.location, '/join?code=ABC234');
+    expect(h.location, '/trips/join?code=ABC234');
   });
 
   testWidgets('register_validates_fields', (tester) async {
