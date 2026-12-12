@@ -8,6 +8,12 @@
 - Danh mục hành chính là văn bản quy phạm pháp luật, không thuộc đối tượng bảo hộ quyền tác giả (Luật SHTT, Điều 15), nên dùng được cho mục đích thương mại.
 - **Cần làm trước khi phát hành:** đối chiếu một lần với bản PDF của Quyết định 19/2025/QĐ-TTg trên Công báo.
 
-## GeoJSON ranh giới 34 tỉnh (Task 16)
+## GeoJSON ranh giới 34 tỉnh (`assets/geo/vn_provinces_34.json`)
 
-Chưa chọn nguồn. Yêu cầu: giấy phép cho phép dùng thương mại, đúng 34 đơn vị sau 01/07/2025; ghi rõ nguồn, giấy phép và cách giản lược ở đây.
+- **Nguồn:** geoBoundaries, bộ gbOpen, Việt Nam cấp ADM1 (63 tỉnh/thành cũ, cập nhật 19/01/2023): https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM1/ — tệp `geoBoundaries-VNM-ADM1.geojson`.
+- **Giấy phép:** geoBoundaries ghi `boundaryLicense = Public Domain` cho bộ này (nguồn gốc: Wikimedia Commons), nên dùng được cho mục đích thương mại, không bắt buộc ghi công. PlanteraGo vẫn ghi nguồn ở đây.
+- **Cách tạo 34 tỉnh:** Nghị quyết 202/2025/QH15 sáp nhập **nguyên vẹn** các tỉnh cũ (không chia tách), nên mỗi tỉnh mới là hợp (union) các tỉnh cũ tương ứng. Bảng ghép và script nằm ở `tool/build_province_geojson.py`; chạy lại bằng
+  `uv run --with shapely python tool/build_province_geojson.py <geoBoundaries-VNM-ADM1.geojson>`.
+- **Giản lược:** shapely `simplify` sai số 0,006° (~650 m, không thấy được trên màn hình điện thoại), bỏ các mảnh đảo ven bờ nhỏ hơn 0,0004 độ², bỏ lỗ bên trong, toạ độ làm tròn 4 chữ số. Kết quả ~73 KB, 3.734 điểm.
+- **Hoàng Sa và Trường Sa:** dữ liệu nguồn đã có hai quần đảo, thuộc Đà Nẵng và Khánh Hòa. Script giữ nguyên mọi đảo ở phía đông kinh độ 110°; app vẽ thêm vòng tròn và nhãn "QĐ. Hoàng Sa", "QĐ. Trường Sa" để nhìn thấy và chạm được.
+- **Cần làm trước khi phát hành:** xem lại bản đồ trong app cùng người am hiểu quy định về bản đồ ở Việt Nam (thể hiện chủ quyền, đường biên). Ranh giới ở đây là ranh giới hành chính giản lược, chỉ để minh hoạ "đã đến tỉnh nào".
