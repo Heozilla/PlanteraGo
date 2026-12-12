@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
+import '../itinerary/trip_cache.dart';
 import 'data/auth_repository.dart';
 import 'data/google_auth.dart';
 import 'data/models.dart';
@@ -15,7 +16,9 @@ import 'data/models.dart';
 class AuthController extends AsyncNotifier<Me?> {
   @override
   Future<Me?> build() async {
-    final sub = ref.watch(sessionEventsProvider).expired.listen((_) {
+    final sub = ref.watch(sessionEventsProvider).expired.listen((_) async {
+      // The API client already dropped the tokens.
+      await _clearTripCache();
       state = const AsyncData(null);
     });
     ref.onDispose(sub.cancel);
@@ -29,6 +32,7 @@ class AuthController extends AsyncNotifier<Me?> {
     } on ApiError catch (e) {
       if (e.code == 'network' || e.status >= 500) return store.user();
       await store.clear();
+      await _clearTripCache();
       return null;
     }
   }
@@ -63,6 +67,7 @@ class AuthController extends AsyncNotifier<Me?> {
   /// The account no longer exists (deleted): forget the session on this device.
   Future<void> signOutLocally() async {
     await ref.read(tokenStoreProvider).clear();
+    await _clearTripCache();
     unawaited(ref.read(googleAuthProvider).signOut());
     state = const AsyncData(null);
   }
@@ -78,8 +83,18 @@ class AuthController extends AsyncNotifier<Me?> {
       }
     }
     await store.clear();
+    await _clearTripCache();
     unawaited(ref.read(googleAuthProvider).signOut());
     state = const AsyncData(null);
+  }
+
+  /// Trips cached for offline reading belong to the signed-in person only.
+  Future<void> _clearTripCache() async {
+    try {
+      await ref.read(tripCacheProvider).clear();
+    } on Object {
+      // Best effort: signing out must not fail because local storage did.
+    }
   }
 
   Future<void> _signIn(Future<TokenPair> Function() call) async {

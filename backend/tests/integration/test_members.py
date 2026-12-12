@@ -1,8 +1,15 @@
+import uuid
+
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import User
+from app.core.deps import TripAccess
+from app.core.errors import AppError
+from app.models import Trip, TripMember, User
+from app.modules.media.storage import FakeStorage
+from app.modules.trips.schemas import MemberRoleIn
+from app.modules.trips.service import change_role
 from tests.factories import add_member, make_user
 from tests.integration.trip_helpers import TRIPS, auth_for, create_trip
 
@@ -107,6 +114,38 @@ async def test_owner_transfer_via_role_patch(
     assert (
         await client.delete(f"{TRIPS}/{trip['id']}", headers=auth_for(owner))
     ).status_code == 403
+
+
+async def test_stale_owner_check_cannot_make_two_owners(
+    client: httpx.AsyncClient, owner: User, trip: dict, session: AsyncSession
+) -> None:
+    """A double tap on "transfer ownership": the second request passed the owner check before
+    the first one committed. It must be refused, not make a second owner."""
+    a = await make_user(session)
+    b = await make_user(session)
+    await add_member(session, trip["id"], a, "editor")
+    await add_member(session, trip["id"], b, "editor")
+    tid = uuid.UUID(trip["id"])
+    a_id, b_id, a_headers = str(a.id), str(b.id), auth_for(a)
+    stale = TripAccess(
+        trip=await session.get(Trip, tid),
+        member=await session.get(TripMember, (tid, owner.id)),
+    )
+
+    first = await client.patch(member_url(trip, a), json={"role": "owner"}, headers=auth_for(owner))
+    assert first.status_code == 200
+
+    with pytest.raises(AppError) as refused:
+        await change_role(
+            session, FakeStorage("https://x"), stale, b_id, MemberRoleIn(role="owner")
+        )
+    assert refused.value.status == 403
+    await session.rollback()
+
+    members = await client.get(f"{TRIPS}/{trip['id']}/members", headers=a_headers)
+    current = {m["user_id"]: m["role"] for m in members.json()}
+    assert list(current.values()).count("owner") == 1
+    assert current[a_id] == "owner"
 
 
 async def test_leave(

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
@@ -11,6 +12,7 @@ import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
 import '../itinerary/trip_detail_controller.dart';
 import '../places/place_search_sheet.dart';
+import '../provinces/geo.dart';
 import '../provinces/provinces.dart';
 import 'models.dart';
 import 'province_picker.dart';
@@ -83,7 +85,16 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
   }
 
   Future<void> _pickDestination() async {
-    final place = await showPlaceSearchSheet(context);
+    // Look around the chosen province first.
+    final code = _provinceCode;
+    final center = code == null
+        ? null
+        : (await ref.read(provinceShapesProvider.future)).centerOf(code);
+    if (!mounted) return;
+    final place = await showPlaceSearchSheet(
+      context,
+      near: center == null ? null : LatLng(center.lat, center.lng),
+    );
     if (place != null && mounted) setState(() => _destination = place);
   }
 

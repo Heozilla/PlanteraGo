@@ -205,6 +205,28 @@ async def test_photo_proxy_does_not_leak_key(client: httpx.AsyncClient, user: Us
         assert "key=" not in value.lower(), name
 
 
+async def test_photo_has_daily_quota_and_cache(
+    app_with: Callable[..., FastAPI], places: FakePlacesClient, user: User
+) -> None:
+    """Each photo is a paid Google call: limited per day, and repeats come from the cache."""
+    app = app_with(quota_photos_per_day=2)
+    photo = {"name": "places/ChIJ-cho/photos/p1", "max_px": 400}
+    async with make_client(app, places) as client:
+        first = await client.get(f"{PLACES}/photo", params=photo, headers=auth_for(user))
+        again = await client.get(f"{PLACES}/photo", params=photo, headers=auth_for(user))
+        bigger = await client.get(
+            f"{PLACES}/photo", params={**photo, "max_px": 800}, headers=auth_for(user)
+        )
+        over = await client.get(
+            f"{PLACES}/photo", params={**photo, "max_px": 1200}, headers=auth_for(user)
+        )
+
+    assert [first.status_code, again.status_code, bigger.status_code] == [200, 200, 200]
+    assert again.content == first.content
+    assert over.status_code == 429
+    assert over.json()["error"]["code"] == "daily_quota_exceeded"
+
+
 @pytest.mark.parametrize(
     "name", ["https://evil.example/x", "places/a/photos/../../x", "places/a", "places/a/photos/"]
 )

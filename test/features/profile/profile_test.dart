@@ -12,6 +12,7 @@ import 'package:planterago/features/auth/data/google_auth.dart';
 import 'package:planterago/features/auth/data/models.dart';
 import 'package:planterago/features/profile/profile_repository.dart';
 import 'package:planterago/features/provinces/visited_repository.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/main.dart';
 
 import '../../core/fake_adapter.dart';
@@ -85,6 +86,7 @@ class Harness {
       profileRepositoryProvider.overrideWithValue(profile),
       linkOpenerProvider.overrideWithValue(links),
       visitedRepositoryProvider.overrideWithValue(FakeVisitedRepository()),
+      tripCacheProvider.overrideWithValue(MemoryTripCache()),
     ],
   );
 

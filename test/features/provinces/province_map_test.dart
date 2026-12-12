@@ -140,4 +140,19 @@ void main() {
     );
     expect(container.read(visitedControllerProvider).value, isEmpty);
   });
+
+  test('province_center_is_inside_vietnam_near_the_capital', () {
+    final shapes = loadShapes();
+
+    final hanoi = shapes.centerOf('01')!;
+    expect(hanoi.lat, closeTo(21.0, 0.4));
+    expect(hanoi.lng, closeTo(105.8, 0.4));
+
+    for (final code in shapes.paths.keys) {
+      final c = shapes.centerOf(code)!;
+      expect(c.lat, inInclusiveRange(8.0, 23.5), reason: code);
+      expect(c.lng, inInclusiveRange(102.0, 110.0), reason: code);
+    }
+    expect(shapes.centerOf('99'), isNull);
+  });
 }

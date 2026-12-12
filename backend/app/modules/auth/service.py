@@ -260,10 +260,14 @@ async def rotate_refresh(
     if row is None:
         raise _invalid_refresh()
     if row.revoked_at is not None:
-        # Reuse of a rotated/revoked token: assume theft, kill the whole family.
+        if not await _is_lost_response_retry(session, row, now):
+            # Reuse of a rotated/revoked token: assume theft, kill the whole family.
+            await _revoke_family(session, row.family_id, now)
+            await session.commit()
+            raise _invalid_refresh()
+        # The app never received the token this one was rotated into: drop that one and
+        # issue a fresh pair below, so the device keeps exactly one live token.
         await _revoke_family(session, row.family_id, now)
-        await session.commit()
-        raise _invalid_refresh()
     if row.expires_at <= now:
         raise _invalid_refresh()
     user = await session.get(User, row.user_id)
@@ -277,10 +281,26 @@ async def rotate_refresh(
         device_label=row.device_label,
         storage=storage,
     )
-    row.revoked_at = now
+    if row.revoked_at is None:
+        row.revoked_at = now
     row.replaced_by_id = new_row.id
     await session.commit()
     return pair
+
+
+REFRESH_RETRY_GRACE = timedelta(seconds=60)
+
+
+async def _is_lost_response_retry(session: AsyncSession, row: RefreshToken, now: datetime) -> bool:
+    """True when `row` was rotated moments ago and its replacement was never used: the app
+    most likely lost the answer on a weak network and is retrying with the token it still has.
+    A token revoked any other way (logout, password change) or long ago never qualifies."""
+    if row.replaced_by_id is None or row.revoked_at is None:
+        return False
+    if now - row.revoked_at > REFRESH_RETRY_GRACE:
+        return False
+    replacement = await session.get(RefreshToken, row.replaced_by_id, with_for_update=True)
+    return replacement is not None and replacement.revoked_at is None
 
 
 async def logout(session: AsyncSession, user: User, raw: str) -> None:

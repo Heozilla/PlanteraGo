@@ -16,6 +16,9 @@ final _xScale = math.cos(16 * math.pi / 180);
 /// Projects longitude/latitude to flat map units (x east, y down).
 Offset project(double lng, double lat) => Offset(lng * _xScale, -lat);
 
+/// Inverse of [project]: map units back to latitude/longitude.
+({double lat, double lng}) unproject(Offset point) => (lat: -point.dy, lng: point.dx / _xScale);
+
 /// A cluster of tiny islands drawn with a circle and label so it can be seen and tapped.
 class Archipelago {
   const Archipelago(this.label, this.code, this.center, this.radius);
@@ -38,6 +41,13 @@ class ProvinceShapes {
 
   /// A point inside the province's main land area (map units), e.g. for a label.
   Offset labelPoint(String code) => _labels[code]!;
+
+  /// A point inside the province's main land area as latitude/longitude, e.g. to bias a place
+  /// search towards the trip's province. Null for an unknown code.
+  ({double lat, double lng})? centerOf(String code) {
+    final point = _labels[code];
+    return point == null ? null : unproject(point);
+  }
 
   factory ProvinceShapes.parse(String geojson) {
     final data = jsonDecode(geojson) as Map<String, dynamic>;

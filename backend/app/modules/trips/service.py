@@ -9,7 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.deps import ROLE_RANK, TripAccess
+from app.core.deps import ROLE_RANK, TripAccess, forbidden
 from app.core.errors import AppError
 from app.core.versioning import bump_version
 from app.models import ItineraryItem, Place, Province, Trip, TripMember, User
@@ -218,8 +218,15 @@ async def update_trip(
     await session.commit()
     await session.refresh(trip)
     if old_cover and old_cover != trip.cover_key:
-        await delete_quietly(storage, old_cover)
+        await delete_cover_if_unused(session, storage, old_cover)
     return await trip_out(session, storage, trip, access.member.role)
+
+
+async def delete_cover_if_unused(session: AsyncSession, storage: ObjectStorage, key: str) -> None:
+    """Remove a cover file once no trip (deleted ones included) points at it any more."""
+    still_used = await session.scalar(select(Trip.id).where(Trip.cover_key == key).limit(1))
+    if still_used is None:
+        await delete_quietly(storage, key)
 
 
 async def _apply_date_shrink(
@@ -253,11 +260,17 @@ async def _apply_date_shrink(
     )
 
 
-async def delete_trip(session: AsyncSession, access: TripAccess) -> None:
-    """Soft delete: the trip disappears for every member (kept for the changes feed)."""
+async def delete_trip(session: AsyncSession, storage: ObjectStorage, access: TripAccess) -> None:
+    """Soft delete: the trip disappears for every member (kept for the changes feed). Its cover
+    is not needed any more, so the file goes too."""
+    await _lock_as_owner(session, access)
+    cover = access.trip.cover_key
     access.trip.deleted_at = datetime.now(UTC)
+    access.trip.cover_key = None
     access.trip.updated_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
+    if cover:
+        await delete_cover_if_unused(session, storage, cover)
 
 
 async def list_members(
@@ -282,6 +295,39 @@ def _owner_immutable() -> AppError:
         "Không thể đổi quyền hoặc xoá chủ chuyến đi; hãy chuyển quyền chủ cho người khác",
         400,
     )
+
+
+async def _lock_membership(session: AsyncSession, access: TripAccess) -> TripMember:
+    """Lock the trip row and re-read the caller's membership under that lock.
+
+    The role in `access` was read before the lock, so two member changes sent together (a double
+    tap on "transfer ownership") could both act as owner. Every member change takes this lock
+    first, so the second one sees what the first one committed.
+    """
+    trip = (
+        await session.execute(
+            select(Trip)
+            .where(Trip.id == access.trip.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    member = (
+        await session.execute(
+            select(TripMember)
+            .where(TripMember.trip_id == trip.id, TripMember.user_id == access.member.user_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if member is None:
+        raise AppError("trip_not_found", "Không tìm thấy chuyến đi", 404)
+    access.trip, access.member = trip, member
+    return member
+
+
+async def _lock_as_owner(session: AsyncSession, access: TripAccess) -> None:
+    if (await _lock_membership(session, access)).role != "owner":
+        raise forbidden()
 
 
 async def _target_member(session: AsyncSession, access: TripAccess, user_id: str) -> TripMember:
@@ -317,6 +363,7 @@ async def change_role(
     body: MemberRoleIn,
 ) -> MemberOut:
     """Owner only. Giving `owner` transfers ownership; the previous owner becomes an editor."""
+    await _lock_as_owner(session, access)
     member = await _target_member(session, access, user_id)
     if body.role == "owner":
         access.member.role = "editor"
@@ -329,6 +376,7 @@ async def change_role(
 
 
 async def remove_member(session: AsyncSession, access: TripAccess, user_id: str) -> None:
+    await _lock_as_owner(session, access)
     member = await _target_member(session, access, user_id)
     await session.delete(member)
     access.trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
@@ -336,6 +384,7 @@ async def remove_member(session: AsyncSession, access: TripAccess, user_id: str)
 
 
 async def leave(session: AsyncSession, access: TripAccess) -> None:
+    await _lock_membership(session, access)
     if access.member.role == "owner":
         raise AppError(
             "owner_must_transfer",

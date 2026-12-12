@@ -33,6 +33,17 @@ def _cache(request: Request) -> TtlCache:
     return cache
 
 
+PHOTO_CACHE_ENTRIES = 300  # ~100 KB each: a few tens of MB per worker at most
+
+
+def _photo_cache(request: Request) -> TtlCache:
+    state = request.app.state
+    cache = getattr(state, "place_photo_cache", None)
+    if cache is None:
+        cache = state.place_photo_cache = TtlCache(SEARCH_TTL_S, max_entries=PHOTO_CACHE_ENTRIES)
+    return cache
+
+
 def _location(lat: float | None, lng: float | None) -> tuple[float | None, float | None]:
     if (lat is None) != (lng is None):
         raise AppError("validation_error", "Cần cả lat và lng", 422)
@@ -116,25 +127,37 @@ async def search(
 
 @router.get("/photo")
 async def photo(
+    request: Request,
     user: CurrentUser,
     session: DbSession,
     places: Places,
     name: Annotated[str, Query(max_length=1000)],
     max_px: Annotated[int, Query(ge=100, le=1600)] = 400,
 ) -> Response:
-    """Streams a place photo so the app never sees the server key. Not counted in the search
-    quota (a result list shows many photos) but rate limited; the app caches the image."""
+    """Streams a place photo so the app never sees the server key. Every Google photo call is
+    billed, so photos have their own daily quota (QUOTA_PHOTOS_PER_DAY) and a short server cache;
+    the app caches the image too."""
     if not PHOTO_NAME.match(name):
         raise AppError("validation_error", "Tên ảnh không hợp lệ", 422)
     await rate_limit.hit(session, f"place_photo:user:{user.id}", limit=600, window_seconds=3600)
-    try:
-        data, content_type = await places.photo(name, max_px)
-    except PlaceNotFound:
-        raise _not_found() from None
-    except PlacesUnavailable:
-        raise _unavailable() from None
-    if not content_type.startswith("image/"):
-        raise _unavailable()
+    key = ("photo", name, max_px)
+    cache = _photo_cache(request)
+    if (hit := cache.get(key)) is not None:
+        data, content_type = hit
+    else:
+        settings = request.app.state.settings
+        await consume_quota(
+            session, user.id, "photos", settings.quota_photos_per_day, today(settings)
+        )
+        try:
+            data, content_type = await places.photo(name, max_px)
+        except PlaceNotFound:
+            raise _not_found() from None
+        except PlacesUnavailable:
+            raise _unavailable() from None
+        if not content_type.startswith("image/"):
+            raise _unavailable()
+        cache.set(key, (data, content_type))
     return Response(
         content=data,
         media_type=content_type,

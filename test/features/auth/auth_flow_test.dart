@@ -6,6 +6,7 @@ import 'package:planterago/core/api/token_store.dart';
 import 'package:planterago/core/router/app_router.dart';
 import 'package:planterago/features/auth/auth_controller.dart';
 import 'package:planterago/features/auth/data/models.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/main.dart';
 
 import '../../core/fake_adapter.dart';
@@ -38,12 +39,16 @@ class Backend {
   });
 }
 
-ProviderContainer containerFor(Backend backend, TokenStore store) => ProviderContainer(
-  overrides: [
-    tokenStoreProvider.overrideWithValue(store),
-    httpAdapterProvider.overrideWithValue(backend.adapter),
-  ],
-);
+ProviderContainer containerFor(Backend backend, TokenStore store, {TripCache? cache}) =>
+    ProviderContainer(
+      overrides: [
+        tokenStoreProvider.overrideWithValue(store),
+        httpAdapterProvider.overrideWithValue(backend.adapter),
+        tripCacheProvider.overrideWithValue(cache ?? MemoryTripCache()),
+      ],
+    );
+
+const cachedTrip = CachedTrip(tripJson: {'id': 't1'}, itemsJson: [], serverTime: '2027-01-01');
 
 void main() {
   test('no stored token means logged out, without calling the API', () async {
@@ -83,6 +88,47 @@ void main() {
     expect(container.read(authControllerProvider).value, isNull);
     expect(await store.access(), isNull);
     expect(backend.calls, contains('POST /auth/logout'));
+  });
+
+  test('logout_forgets_cached_trips', () async {
+    final backend = Backend();
+    final cache = MemoryTripCache();
+    final container = containerFor(backend, MemoryTokenStore(), cache: cache);
+    addTearDown(container.dispose);
+    await container.read(authControllerProvider.future);
+    await container.read(authControllerProvider.notifier).login('binh@example.com', 'matkhau123');
+    await cache.write('t1', cachedTrip);
+
+    await container.read(authControllerProvider.notifier).logout();
+
+    expect(cache.data, isEmpty);
+  });
+
+  test('deleted_account_forgets_cached_trips', () async {
+    final backend = Backend();
+    final cache = MemoryTripCache();
+    final container = containerFor(backend, MemoryTokenStore(), cache: cache);
+    addTearDown(container.dispose);
+    await container.read(authControllerProvider.future);
+    await cache.write('t1', cachedTrip);
+
+    await container.read(authControllerProvider.notifier).signOutLocally();
+
+    expect(cache.data, isEmpty);
+  });
+
+  test('rejected_session_forgets_cached_trips', () async {
+    final backend = Backend();
+    final store = MemoryTokenStore();
+    await store.save(TokenPair.fromJson(tokenPairJson(access: 'access-old')));
+    final cache = MemoryTripCache();
+    await cache.write('t1', cachedTrip);
+    final container = containerFor(backend, store, cache: cache);
+    addTearDown(container.dispose);
+
+    expect(await container.read(authControllerProvider.future), isNull);
+
+    expect(cache.data, isEmpty);
   });
 
   test('failed login surfaces the API message and stays logged out', () async {

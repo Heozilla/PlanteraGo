@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.models import UsageCounter
 
-QuotaKind = Literal["places", "routes"]
+QuotaKind = Literal["places", "routes", "photos"]
 QUOTA_MESSAGE = "Hôm nay bạn đã tìm quá nhiều, thử lại ngày mai"
 
 

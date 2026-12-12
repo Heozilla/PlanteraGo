@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     # Daily per-user limits on paid Google APIs (cache hits are not counted)
     quota_places_per_day: int = Field(default=300, ge=1)
     quota_routes_per_day: int = Field(default=100, ge=1)
+    quota_photos_per_day: int = Field(default=300, ge=1)
 
     @field_validator("database_url")
     @classmethod

@@ -30,6 +30,10 @@ abstract class TripCache {
   Future<CachedTrip?> read(String tripId);
   Future<void> write(String tripId, CachedTrip trip);
   Future<void> remove(String tripId);
+
+  /// Forgets every cached trip: on logout, account deletion or an expired session, so the next
+  /// person on this device never sees them.
+  Future<void> clear();
 }
 
 /// shared_preferences, keys `trip_cache_<id>`, keeping the [keep] most recently opened.
@@ -71,6 +75,14 @@ class PrefsTripCache implements TripCache {
     final index = prefs.getStringList(_indexKey) ?? const [];
     await prefs.setStringList(_indexKey, index.where((id) => id != tripId).toList());
   }
+
+  @override
+  Future<void> clear() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys().where((k) => k.startsWith('trip_cache_')).toList()) {
+      await prefs.remove(key);
+    }
+  }
 }
 
 class MemoryTripCache implements TripCache {
@@ -84,6 +96,9 @@ class MemoryTripCache implements TripCache {
 
   @override
   Future<void> remove(String tripId) async => data.remove(tripId);
+
+  @override
+  Future<void> clear() async => data.clear();
 }
 
 final tripCacheProvider = Provider<TripCache>((ref) => PrefsTripCache());

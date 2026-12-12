@@ -10,6 +10,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../map/trip_map_tab.dart';
 import '../members/members_tab.dart';
+import '../provinces/geo.dart';
 import 'changes_poller.dart';
 import 'day_timeline.dart';
 import 'item_form_sheet.dart';
@@ -72,9 +73,12 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
     );
   }
 
+  /// Where place searches look first: the trip's specific destination, else its province.
   LatLng? _near(TripDetail detail) {
     final destination = detail.trip.destination;
-    return destination == null ? null : LatLng(destination.lat, destination.lng);
+    if (destination != null) return LatLng(destination.lat, destination.lng);
+    final center = ref.read(provinceShapesProvider).value?.centerOf(detail.trip.provinceCode);
+    return center == null ? null : LatLng(center.lat, center.lng);
   }
 
   Future<void> _addItem(TripDetail detail) async {
@@ -90,6 +94,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(provinceShapesProvider); // loaded early for place-search bias (_near)
     final async = ref.watch(tripDetailProvider(widget.tripId));
     return switch (async) {
       AsyncData(value: final detail) => _loaded(detail),

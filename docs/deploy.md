@@ -66,6 +66,7 @@ chmod 600 infra/prod.env
 | `GOOGLE_SERVER_KEY` | Khi dùng Google | | Khoá server cho Places API (New) và Routes API (mục 5). |
 | `QUOTA_PLACES_PER_DAY` | Không | `300` | Lượt tìm/gợi ý/chi tiết địa điểm mỗi người mỗi ngày (không tính lượt lấy từ cache). |
 | `QUOTA_ROUTES_PER_DAY` | Không | `100` | Lượt tính tuyến đường mỗi người mỗi ngày (không tính lượt lấy từ cache). |
+| `QUOTA_PHOTOS_PER_DAY` | Không | `300` | Ảnh địa điểm (Place Photos, có tính phí) mỗi người mỗi ngày (không tính ảnh lấy từ cache). |
 | `EMAIL_PROVIDER` | Có | `fake` | `resend` hoặc `smtp`. |
 | `MAIL_FROM` | Có | | Ví dụ `PlanteraGo <no-reply@planterago.vn>`; tên miền phải đã xác minh với dịch vụ email. |
 | `RESEND_API_KEY` | Khi `resend` | | |

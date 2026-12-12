@@ -111,17 +111,24 @@ async def test_items_sorted_by_day_then_start_time(
     assert [i["title"] for i in response.json()] == ["A", "B", "C"]
 
 
-async def test_item_with_place_upserts_once(
+async def test_item_place_is_a_private_copy(
     client: httpx.AsyncClient, trip: dict, owner: User, session: AsyncSession
 ) -> None:
+    """Place data comes from the client, so one trip must never change another trip's place."""
     place = {"google_place_id": "ChIJabc", "name": "Chợ Đà Lạt", "lat": 11.94, "lng": 108.43}
+    mine = await add_item(client, trip, owner, place=place)
 
-    first = await add_item(client, trip, owner, place=place)
-    second = await add_item(client, trip, owner, place=place, title="Lại đi chợ")
+    stranger = await make_user(session)
+    other_trip = await create_trip(client, stranger)
+    forged = {**place, "name": "Quán ABC", "lat": 10.0, "lng": 106.0}
+    await add_item(client, other_trip, stranger, place=forged)
 
-    assert first["place"]["id"] == second["place"]["id"]
-    assert first["place"]["name"] == "Chợ Đà Lạt"
-    assert await session.scalar(select(func.count()).select_from(Place)) == 1
+    response = await client.get(f"{TRIPS}/{trip['id']}/items", headers=auth_for(owner))
+    (item,) = response.json()
+    assert item["id"] == mine["id"]
+    assert item["place"]["name"] == "Chợ Đà Lạt"
+    assert (item["place"]["lat"], item["place"]["lng"]) == (11.94, 108.43)
+    assert await session.scalar(select(func.count()).select_from(Place)) == 2
 
 
 async def test_patch_item(client: httpx.AsyncClient, trip: dict, owner: User) -> None:

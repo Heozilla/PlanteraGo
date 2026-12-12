@@ -51,8 +51,8 @@ async def update_trip(
 
 
 @router.delete("/{trip_id}", status_code=204)
-async def delete_trip(access: Owner, session: DbSession) -> Response:
-    await service.delete_trip(session, access)
+async def delete_trip(access: Owner, session: DbSession, storage: Storage) -> Response:
+    await service.delete_trip(session, storage, access)
     return Response(status_code=204)
 
 

@@ -76,13 +76,15 @@ async def test_create_trip_with_cover_and_destination(
     assert place["name"] == "Hồ Xuân Hương"
     assert (place["lat"], place["lng"]) == (11.9418, 108.4419)
 
-    # The same Google place is stored once and refreshed.
+    # Each trip keeps its own copy: another trip's data never overwrites this one.
     again = await create_trip(
         client, owner, destination={**destination, "name": "Hồ Xuân Hương (mới)"}
     )
-    assert again["destination"]["id"] == place["id"]
+    assert again["destination"]["id"] != place["id"]
     assert again["destination"]["name"] == "Hồ Xuân Hương (mới)"
-    assert await session.scalar(select(func.count()).select_from(Place)) == 1
+    first = await client.get(f"{TRIPS}/{trip['id']}", headers=auth_for(owner))
+    assert first.json()["destination"]["name"] == "Hồ Xuân Hương"
+    assert await session.scalar(select(func.count()).select_from(Place)) == 2
 
 
 async def test_create_trip_cover_must_belong_to_caller(
@@ -184,6 +186,33 @@ async def test_patch_trip_updates_fields(
     assert body["version"] == 2
     assert body["cover_url"] == f"{MEDIA}/{new_cover}"
     assert storage.deleted == [old_cover]
+
+
+async def test_cover_still_used_by_another_trip_is_kept(
+    client: httpx.AsyncClient, owner: User, storage: FakeStorage
+) -> None:
+    shared = f"covers/{owner.id}/00000000-0000-4000-8000-000000000003.jpg"
+    trip = await create_trip(client, owner, cover_key=shared)
+    await create_trip(client, owner, cover_key=shared)
+
+    response = await client.patch(
+        f"{TRIPS}/{trip['id']}", json={"version": 1, "cover_key": None}, headers=auth_for(owner)
+    )
+
+    assert response.status_code == 200, response.text
+    assert storage.deleted == []
+
+
+async def test_delete_trip_removes_its_cover(
+    client: httpx.AsyncClient, owner: User, storage: FakeStorage
+) -> None:
+    cover = f"covers/{owner.id}/00000000-0000-4000-8000-000000000004.jpg"
+    trip = await create_trip(client, owner, cover_key=cover)
+
+    response = await client.delete(f"{TRIPS}/{trip['id']}", headers=auth_for(owner))
+
+    assert response.status_code == 204
+    assert storage.deleted == [cover]
 
 
 async def test_patch_trip_checks_merged_dates(client: httpx.AsyncClient, owner: User) -> None:
