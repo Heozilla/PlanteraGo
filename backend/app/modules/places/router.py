@@ -10,7 +10,7 @@ from app.core.errors import AppError
 from app.core.quota import consume_quota
 from app.modules.places.cache import TtlCache
 from app.modules.places.client import PlaceNotFound, Places, PlacesUnavailable
-from app.modules.places.schemas import PlaceOut, PlaceSuggestion
+from app.modules.places.schemas import PLACE_ID_MAX, PlaceOut, PlaceSuggestion
 from app.modules.trips.service import today
 
 router = APIRouter(prefix="/places", tags=["places"])
@@ -144,7 +144,7 @@ async def photo(
     )
 
 
-PLACE_ID = re.compile(r"^[A-Za-z0-9_:.=+/-]{1,300}$")
+PLACE_ID = re.compile(rf"^[A-Za-z0-9_:.=+/-]{{1,{PLACE_ID_MAX}}}$")
 
 
 @router.get("/details")
@@ -153,7 +153,7 @@ async def details(
     user: CurrentUser,
     session: DbSession,
     places: Places,
-    id: Annotated[str, Query(max_length=300)],  # noqa: A002 - public query parameter name
+    id: Annotated[str, Query(max_length=PLACE_ID_MAX)],  # noqa: A002 - public query parameter name
     session_token: SessionToken = None,
 ) -> PlaceOut:
     """The place behind a suggestion's `google_place_id` (Google place id or VIETMAP ref id)."""
