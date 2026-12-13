@@ -48,8 +48,9 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   void _kickOut() {
     if (_leaving || !mounted) return;
     _leaving = true;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Bạn không còn ở trong chuyến đi này')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Bạn không còn ở trong chuyến đi này')),
+    );
     ref.invalidate(tripsProvider);
     context.go('/trips');
   }
@@ -74,7 +75,9 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
 
   LatLng? _near(TripDetail detail) {
     final destination = detail.trip.destination;
-    return destination == null ? null : LatLng(destination.lat, destination.lng);
+    return destination == null
+        ? null
+        : LatLng(destination.lat, destination.lng);
   }
 
   Future<void> _addItem(TripDetail detail) async {
@@ -102,7 +105,8 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  error is ApiError && (error.status == 403 || error.status == 404)
+                  error is ApiError &&
+                          (error.status == 403 || error.status == 404)
                       ? 'Bạn không ở trong chuyến đi này, hoặc chuyến đi đã bị xoá.'
                       : error is ApiError
                       ? error.message
@@ -111,7 +115,8 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton.tonal(
-                  onPressed: () => ref.invalidate(tripDetailProvider(widget.tripId)),
+                  onPressed: () =>
+                      ref.invalidate(tripDetailProvider(widget.tripId)),
                   child: const Text('Thử lại'),
                 ),
               ],
@@ -125,69 +130,80 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
 
   Widget _loaded(TripDetail detail) {
     _dayIndex ??= _initialDay(detail);
-    final trip = detail.trip;
     return DefaultTabController(
       length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(trip.name, overflow: TextOverflow.ellipsis),
-          actions: [
-            if (detail.canEdit)
-              IconButton(
-                key: const Key('trip.edit'),
-                tooltip: 'Sửa chuyến đi',
-                onPressed: () => context.go('/trips/${trip.id}/edit'),
-                icon: const Icon(Icons.edit_outlined),
-              ),
+      child: Builder(builder: (context) => _scaffold(context, detail)),
+    );
+  }
+
+  Widget _scaffold(BuildContext context, TripDetail detail) {
+    final trip = detail.trip;
+    final tabs = DefaultTabController.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(trip.name, overflow: TextOverflow.ellipsis),
+        actions: [
+          if (detail.canEdit)
+            IconButton(
+              key: const Key('trip.edit'),
+              tooltip: 'Sửa chuyến đi',
+              onPressed: () => context.go('/trips/${trip.id}/edit'),
+              icon: const Icon(Icons.edit_outlined),
+            ),
+        ],
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'Lịch trình'),
+            Tab(text: 'Bản đồ'),
+            Tab(text: 'Thành viên'),
           ],
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'Lịch trình'),
-              Tab(text: 'Bản đồ'),
-              Tab(text: 'Thành viên'),
-            ],
-          ),
         ),
-        floatingActionButton: detail.canEdit
-            ? FloatingActionButton.extended(
-                key: const Key('item.add'),
-                onPressed: () => _addItem(detail),
-                icon: const Icon(Icons.add),
-                label: const Text('Thêm mục'),
-              )
-            : null,
-        body: Column(
-          children: [
-            if (detail.offline)
-              Container(
-                width: double.infinity,
-                color: Theme.of(context).colorScheme.tertiaryContainer,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: const Row(
-                  children: [
-                    Icon(Icons.cloud_off, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(child: Text('Đang xem bản lưu tạm – không có mạng')),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: TabBarView(
+      ),
+      // Only on the itinerary tab: elsewhere it would cover content (the members' menus).
+      floatingActionButton: detail.canEdit
+          ? ListenableBuilder(
+              listenable: tabs,
+              builder: (context, _) => tabs.index == 0
+                  ? FloatingActionButton.extended(
+                      key: const Key('item.add'),
+                      onPressed: () => _addItem(detail),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Thêm mục'),
+                    )
+                  : const SizedBox.shrink(),
+            )
+          : null,
+      body: Column(
+        children: [
+          if (detail.offline)
+            Container(
+              width: double.infinity,
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: const Row(
                 children: [
-                  DayTimeline(
-                    detail: detail,
-                    initialIndex: _dayIndex!,
-                    onDayChanged: (i) => _dayIndex = i,
-                    onItemTap: (item) => _openItem(detail, item),
-                    onRefresh: _poller.pollNow,
-                  ),
-                  TripMapTab(detail: detail),
-                  MembersTab(detail: detail),
+                  Icon(Icons.cloud_off, size: 18),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('Đang xem bản lưu tạm – không có mạng')),
                 ],
               ),
             ),
-          ],
-        ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                DayTimeline(
+                  detail: detail,
+                  initialIndex: _dayIndex!,
+                  onDayChanged: (i) => _dayIndex = i,
+                  onItemTap: (item) => _openItem(detail, item),
+                  onRefresh: _poller.pollNow,
+                ),
+                TripMapTab(detail: detail),
+                MembersTab(detail: detail),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
