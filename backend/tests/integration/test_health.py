@@ -71,3 +71,41 @@ def test_prod_refuses_fake_providers() -> None:
 def test_config_error_names_missing_variable() -> None:
     with pytest.raises(ConfigError, match="JWT_SECRET"):
         make_settings(jwt_secret="too-short")
+
+
+def test_settings_accept_neon_connection_string() -> None:
+    settings = make_settings(
+        database_url="postgresql://u:p@ep-x.neon.tech/neondb?sslmode=require&channel_binding=require"
+    )
+
+    assert settings.database_url == "postgresql+asyncpg://u:p@ep-x.neon.tech/neondb?ssl=require"
+
+
+@pytest.mark.parametrize(
+    ("trust", "headers", "expected"),
+    [
+        (False, {"x-real-ip": "203.0.113.7"}, "127.0.0.1"),
+        (True, {"x-real-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1"}, "203.0.113.7"),
+        (True, {"x-forwarded-for": "198.51.100.1, 10.0.0.1"}, "198.51.100.1"),
+        (True, {}, "127.0.0.1"),
+    ],
+)
+async def test_client_ip_honours_proxy_headers_only_when_trusted(
+    trust: bool, headers: dict[str, str], expected: str
+) -> None:
+    from fastapi import Request
+
+    from app.core.deps import client_ip
+    from app.main import create_app
+
+    app = create_app(make_settings(trust_proxy_headers=trust))
+
+    async def ip(request: Request) -> dict[str, str]:
+        return {"ip": client_ip(request)}
+
+    app.add_api_route("/test/ip", ip)
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+        response = await c.get("/test/ip", headers=headers)
+
+    assert response.json() == {"ip": expected}

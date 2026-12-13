@@ -1,5 +1,7 @@
 # Triển khai backend PlanteraGo lên máy chủ
 
+> Không có VPS? Xem [deploy-vercel.md](deploy-vercel.md) (Vercel + Neon, miễn phí).
+
 Tài liệu này dành cho chủ dự án. Kết quả cuối cùng:
 
 - `https://<WEB_DOMAIN>`: trang giới thiệu, `/privacy`, `/delete-account`, link mời `/j/<token>`, `/.well-known/assetlinks.json`.

@@ -7,6 +7,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.core.config import normalize_database_url
 from app.models import Base
 
 config = context.config
@@ -20,7 +21,7 @@ def _database_url() -> str:
     url = config.attributes.get("database_url") or os.environ.get("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL is not set")
-    return url
+    return normalize_database_url(url)
 
 
 def _run(connection) -> None:  # type: ignore[no-untyped-def]
