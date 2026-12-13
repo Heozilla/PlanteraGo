@@ -123,8 +123,11 @@ async def test_google_invalid_token_401(client: httpx.AsyncClient) -> None:
     assert response.json()["error"]["code"] == "invalid_google_token"
 
 
+GOOGLE_IP_LIMIT = 60
+
+
 async def test_google_rate_limited(client: httpx.AsyncClient) -> None:
-    for _ in range(10):
+    for _ in range(GOOGLE_IP_LIMIT):
         await client.post(GOOGLE, json={"id_token": "bad"})
 
     response = await client.post(GOOGLE, json={"id_token": "bad"})
