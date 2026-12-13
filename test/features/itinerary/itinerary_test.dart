@@ -35,8 +35,13 @@ Map<String, dynamic> itemJson(
 };
 
 class FakeItineraryRepository implements ItineraryRepository {
-  FakeItineraryRepository({required this.trip, List<Map<String, dynamic>>? items})
-    : items = {for (final i in items ?? <Map<String, dynamic>>[]) i['id'] as String: i};
+  FakeItineraryRepository({
+    required this.trip,
+    List<Map<String, dynamic>>? items,
+  }) : items = {
+         for (final i in items ?? <Map<String, dynamic>>[])
+           i['id'] as String: i,
+       };
 
   Map<String, dynamic> trip;
   final Map<String, Map<String, dynamic>> items;
@@ -48,7 +53,8 @@ class FakeItineraryRepository implements ItineraryRepository {
   ApiError? nextUpdateError;
   final updates = <Map<String, dynamic>>[];
 
-  String _now() => '2027-01-01T00:00:${(_clock++).toString().padLeft(2, '0')}+00:00';
+  String _now() =>
+      '2027-01-01T00:00:${(_clock++).toString().padLeft(2, '0')}+00:00';
 
   @override
   Future<ChangesPayload> changes(String tripId, String since) async {
@@ -73,12 +79,19 @@ class FakeItineraryRepository implements ItineraryRepository {
     }
     final next = pending.removeAt(0);
     if (next is ApiError) throw next;
-    return ChangesPayload.fromJson({'server_time': _now(), ...next as Map<String, dynamic>});
+    return ChangesPayload.fromJson({
+      'server_time': _now(),
+      ...next as Map<String, dynamic>,
+    });
   }
 
   @override
   Future<Item> create(String tripId, ItemDraft draft) async {
-    final json = {...itemJson('new${items.length}'), ...draft.toCreate(), 'place': null};
+    final json = {
+      ...itemJson('new${items.length}'),
+      ...draft.toCreate(),
+      'place': null,
+    };
     items[json['id'] as String] = json;
     return Item.fromJson(json);
   }
@@ -102,7 +115,8 @@ class FakeItineraryRepository implements ItineraryRepository {
   }
 
   @override
-  Future<void> delete(String tripId, String itemId) async => items.remove(itemId);
+  Future<void> delete(String tripId, String itemId) async =>
+      items.remove(itemId);
 }
 
 class Setup {
@@ -123,7 +137,9 @@ class Setup {
       overrides: [
         itineraryRepositoryProvider.overrideWithValue(itinerary),
         tripCacheProvider.overrideWithValue(cache),
-        tripsRepositoryProvider.overrideWithValue(FakeTripsRepository([tripJson(id: 't1')])),
+        tripsRepositoryProvider.overrideWithValue(
+          FakeTripsRepository([tripJson(id: 't1')]),
+        ),
       ],
     );
   }
@@ -219,7 +235,9 @@ void main() {
     final s = Setup(tester);
     await s.open();
 
-    s.itinerary.pending.add(const ApiError(code: 'forbidden', message: 'x', status: 403));
+    s.itinerary.pending.add(
+      const ApiError(code: 'forbidden', message: 'x', status: 403),
+    );
     await tester.pump(const Duration(seconds: 15));
     await tester.pumpAndSettle();
 
@@ -228,7 +246,9 @@ void main() {
     expect(s.cache.data.containsKey('t1'), isFalse);
   });
 
-  testWidgets('item_save_409_shows_latest_and_keeps_user_input', (tester) async {
+  testWidgets('item_save_409_shows_latest_and_keeps_user_input', (
+    tester,
+  ) async {
     final s = Setup(tester, items: [itemJson('a', title: 'Gốc')]);
     s.itinerary.nextUpdateError = ApiError(
       code: 'version_conflict',
@@ -248,7 +268,10 @@ void main() {
     await s.harness.tapText('Tải lại');
 
     final title = tester.widget<TextField>(
-      find.descendant(of: find.byKey(const Key('item.title')), matching: find.byType(TextField)),
+      find.descendant(
+        of: find.byKey(const Key('item.title')),
+        matching: find.byType(TextField),
+      ),
     );
     expect(title.controller!.text, 'Của người khác');
 
@@ -269,7 +292,10 @@ void main() {
         .setTimes(ClockTime.hm(9, 0), ClockTime.hm(8, 0));
     await tester.pumpAndSettle();
     await s.harness.tapKey('item.save');
-    expect(find.text('Giờ kết thúc không được trước giờ bắt đầu'), findsOneWidget);
+    expect(
+      find.text('Giờ kết thúc không được trước giờ bắt đầu'),
+      findsOneWidget,
+    );
 
     tester
         .state<ItemFormSheetState>(find.byType(ItemFormSheet))
@@ -279,6 +305,21 @@ void main() {
 
     expect(find.text('Ăn sáng'), findsOneWidget);
     expect(find.text('07:30\n08:00'), findsOneWidget);
+  });
+
+  testWidgets('add_button_only_on_itinerary_tab', (tester) async {
+    final s = Setup(tester);
+    await s.open();
+    expect(find.byKey(const Key('item.add')), findsOneWidget);
+
+    // On the members tab the button would cover the last member's menu.
+    await tester.tap(find.text('Thành viên'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('item.add')), findsNothing);
+
+    await tester.tap(find.text('Lịch trình'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('item.add')), findsOneWidget);
   });
 
   testWidgets('offline_shows_cached_trip_read_only', (tester) async {
@@ -302,5 +343,6 @@ class _OfflineRepository extends FakeItineraryRepository {
   _OfflineRepository() : super(trip: tripJson(id: 't1'));
 
   @override
-  Future<ChangesPayload> changes(String tripId, String since) async => throw ApiError.network;
+  Future<ChangesPayload> changes(String tripId, String since) async =>
+      throw ApiError.network;
 }

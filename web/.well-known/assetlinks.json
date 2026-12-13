@@ -4,7 +4,7 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.planterago.app",
-      "sha256_cert_fingerprints": ["SHA256_FINGERPRINT"]
+      "sha256_cert_fingerprints": ["38:36:19:D1:A0:A2:CE:FC:B1:E7:8C:71:22:50:A7:6B:EB:B5:D9:64:1F:F2:68:0B:7F:C3:83:FB:14:65:16:A2"]
     }
   }
 ]
