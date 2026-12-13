@@ -9,7 +9,10 @@ Text200 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class PlaceIn(BaseModel):
-    """A place picked from Google search, or a manual pin when google_place_id is missing."""
+    """A place picked from search, or a manual pin when google_place_id is missing.
+
+    `google_place_id` holds the search provider's place id (Google or VIETMAP ref id); the name is
+    kept for API and database compatibility."""
 
     google_place_id: Annotated[str, StringConstraints(max_length=255)] | None = None
     name: Text200
@@ -45,7 +48,12 @@ def to_place(place: Place) -> PlaceOut:
 
 
 class PlaceSuggestion(BaseModel):
+    """A search hit without coordinates; `GET /places/details?id=` resolves it to a place."""
+
     google_place_id: str
     main_text: str
     secondary_text: str | None
     types: list[str]
+    rating: float | None = None
+    rating_count: int | None = None
+    distance_km: float | None = None

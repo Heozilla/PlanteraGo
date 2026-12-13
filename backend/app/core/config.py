@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     # Providers ("fake" is for dev/test only)
     email_provider: Literal["fake", "smtp", "resend"] = "fake"
     storage_provider: Literal["fake", "r2"] = "fake"
-    places_provider: Literal["fake", "google"] = "fake"
-    routes_provider: Literal["fake", "google"] = "fake"
+    places_provider: Literal["fake", "google", "vietmap"] = "fake"
+    routes_provider: Literal["fake", "google", "vietmap"] = "fake"
 
     mail_from: str = "PlanteraGo <no-reply@planterago.local>"
     smtp_host: str | None = None
@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     r2_public_base_url: str | None = None
 
     google_server_key: SecretStr | None = None
+    # VIETMAP Maps API service key (backend only; the app uses a separate tilemap key).
+    vietmap_api_key: SecretStr | None = None
 
     # Daily per-user limits on paid Google APIs (cache hits are not counted)
     quota_places_per_day: int = Field(default=300, ge=1)
@@ -110,6 +112,10 @@ class Settings(BaseSettings):
         if "google" in (self.places_provider, self.routes_provider) and not self.google_server_key:
             raise ValueError(
                 "GOOGLE_SERVER_KEY is required when PLACES_PROVIDER or ROUTES_PROVIDER=google"
+            )
+        if "vietmap" in (self.places_provider, self.routes_provider) and not self.vietmap_api_key:
+            raise ValueError(
+                "VIETMAP_API_KEY is required when PLACES_PROVIDER or ROUTES_PROVIDER=vietmap"
             )
         return self
 

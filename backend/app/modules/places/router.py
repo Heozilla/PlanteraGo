@@ -57,8 +57,9 @@ async def _quota(request: Request, session: DbSession, user: CurrentUser) -> Non
     await consume_quota(session, user.id, "places", settings.quota_places_per_day, today(settings))
 
 
-def _featured(places: list[PlaceOut]) -> list[PlaceOut]:
-    """Spec "nổi bật": by Google rating, then number of ratings; unrated last."""
+def _featured(places: list[PlaceSuggestion]) -> list[PlaceSuggestion]:
+    """Spec "nổi bật": by rating, then number of ratings, when the provider has ratings (Google).
+    Otherwise (VIETMAP) the provider's own relevance order is kept: the sort is stable."""
     return sorted(places, key=lambda p: (-(p.rating or 0), -(p.rating_count or 0)))
 
 
@@ -98,7 +99,8 @@ async def search(
     type: SearchType | None = None,  # noqa: A002 - public query parameter name
     lat: Lat = None,
     lng: Lng = None,
-) -> list[PlaceOut]:
+) -> list[PlaceSuggestion]:
+    """Hits have no coordinates: resolve the chosen one with `/places/details`."""
     text = q.strip()
     lat, lng = _location(lat, lng)
     key = ("search", text.casefold(), type, lat, lng)
@@ -142,16 +144,21 @@ async def photo(
     )
 
 
-@router.get("/{google_place_id}")
+PLACE_ID = re.compile(r"^[A-Za-z0-9_:.=+/-]{1,300}$")
+
+
+@router.get("/details")
 async def details(
     request: Request,
     user: CurrentUser,
     session: DbSession,
     places: Places,
-    google_place_id: str,
+    id: Annotated[str, Query(max_length=300)],  # noqa: A002 - public query parameter name
     session_token: SessionToken = None,
 ) -> PlaceOut:
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,300}", google_place_id):
+    """The place behind a suggestion's `google_place_id` (Google place id or VIETMAP ref id)."""
+    google_place_id = id
+    if not PLACE_ID.match(google_place_id):
         raise _not_found()
     key = ("details", google_place_id)
     cache = _cache(request)

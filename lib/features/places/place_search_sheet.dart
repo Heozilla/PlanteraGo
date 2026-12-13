@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
@@ -9,7 +9,11 @@ import '../map/map_view.dart';
 import '../trips/models.dart';
 import 'places_repository.dart';
 
-/// Search Google Places (through the backend) and return the chosen place, or a pin dropped
+/// "1,2 km" / "850 m".
+String formatKm(double km) =>
+    km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+
+/// Search places (VIETMAP through the backend) and return the chosen place, or a pin dropped
 /// by hand on the map. [near] biases results; [initialCategory] runs a category search first.
 Future<Place?> showPlaceSearchSheet(
   BuildContext context, {
@@ -40,7 +44,7 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
   String _sessionToken = newSessionToken();
   PlaceCategory? _category;
   List<PlaceSuggestion> _suggestions = const [];
-  List<Place> _results = const [];
+  List<PlaceSuggestion> _results = const [];
   bool _busy = false;
   String? _error;
 
@@ -207,17 +211,18 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
                   for (final p in _results)
                     ListTile(
                       leading: const Icon(Icons.place),
-                      title: Text(p.name),
+                      title: Text(p.mainText),
                       subtitle: Text(
                         [
                           if (p.rating != null)
                             '★ ${p.rating!.toStringAsFixed(1)} (${p.ratingCount ?? 0})',
-                          ?p.address,
+                          if (p.distanceKm != null) formatKm(p.distanceKm!),
+                          ?p.secondaryText,
                         ].join(' · '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      onTap: () => Navigator.pop(context, p),
+                      onTap: _busy ? null : () => _pickSuggestion(p),
                     ),
                   ListTile(
                     key: const Key('place.pin'),

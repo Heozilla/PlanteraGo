@@ -51,6 +51,9 @@ void main() {
     }
 
     Future<void> tap(Finder finder) async {
+      // Close the soft keyboard first: on a fresh emulator it can cover the button being tapped.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await pumpFor(const Duration(milliseconds: 500));
       await waitFor(finder);
       await tester.ensureVisible(finder.first);
       await pumpFor(const Duration(milliseconds: 300));
