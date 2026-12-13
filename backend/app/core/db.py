@@ -40,7 +40,9 @@ class TimestampMixin:
 
 
 def create_engine(settings: Settings) -> AsyncEngine:
-    return create_async_engine(settings.database_url, pool_pre_ping=True)
+    # Serverless Postgres (Neon) closes idle connections when it scales to zero, so recycle
+    # pooled connections before that and check each one on checkout.
+    return create_async_engine(settings.database_url, pool_pre_ping=True, pool_recycle=240)
 
 
 def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

@@ -4,6 +4,7 @@ Missing or invalid variables stop the app at startup with a message that names t
 """
 
 from typing import Any, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,31 @@ AppEnv = Literal["dev", "test", "prod"]
 
 class ConfigError(ValueError):
     """Raised when the environment does not provide a valid configuration."""
+
+
+# libpq options asyncpg does not understand; `sslmode` is renamed to asyncpg's `ssl`.
+_DROPPED_QUERY_KEYS = {"channel_binding"}
+
+
+def normalize_database_url(url: str) -> str:
+    """Accept a plain libpq URL (as Neon shows it) and turn it into an asyncpg one.
+
+    `postgres://` / `postgresql://` become `postgresql+asyncpg://`, `sslmode=` becomes `ssl=`,
+    and `channel_binding=` is dropped. Other URLs are returned unchanged.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+asyncpg://" + url[len(prefix) :]
+            break
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+    query = [
+        ("ssl" if key == "sslmode" else key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key not in _DROPPED_QUERY_KEYS
+    ]
+    return urlunsplit(parts._replace(query=urlencode(query)))
 
 
 class Settings(BaseSettings):
@@ -34,6 +60,10 @@ class Settings(BaseSettings):
 
     # Public web (invite links, privacy, account deletion pages)
     public_web_url: str = "http://localhost:8000"
+
+    # Behind a platform proxy that sets X-Real-IP / X-Forwarded-For itself (Vercel), take the
+    # client IP from those headers. Never enable it where clients can reach the app directly.
+    trust_proxy_headers: bool = False
 
     # Providers ("fake" is for dev/test only)
     email_provider: Literal["fake", "smtp", "resend"] = "fake"
@@ -61,6 +91,11 @@ class Settings(BaseSettings):
     # Daily per-user limits on paid Google APIs (cache hits are not counted)
     quota_places_per_day: int = Field(default=300, ge=1)
     quota_routes_per_day: int = Field(default=100, ge=1)
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: object) -> object:
+        return normalize_database_url(value) if isinstance(value, str) else value
 
     @field_validator("database_url")
     @classmethod
