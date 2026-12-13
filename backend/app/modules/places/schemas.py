@@ -5,6 +5,9 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.models import Place
 
+# Provider place ids: Google ids are short, VIETMAP ref ids are long base64 strings.
+PLACE_ID_MAX = 2000
+
 Text200 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
@@ -14,7 +17,7 @@ class PlaceIn(BaseModel):
     `google_place_id` holds the search provider's place id (Google or VIETMAP ref id); the name is
     kept for API and database compatibility."""
 
-    google_place_id: Annotated[str, StringConstraints(max_length=255)] | None = None
+    google_place_id: Annotated[str, StringConstraints(max_length=PLACE_ID_MAX)] | None = None
     name: Text200
     address: Annotated[str, StringConstraints(max_length=500)] | None = None
     lat: Annotated[float, Field(ge=-90, le=90)]

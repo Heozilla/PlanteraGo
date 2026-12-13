@@ -262,3 +262,14 @@ async def test_details_accepts_vietmap_ref_ids(
     assert ok.status_code == 200
     assert ok.json()["google_place_id"] == "auto:abc123"
     assert bad.status_code == 404
+
+
+async def test_details_accepts_long_vietmap_ref_ids(
+    client: httpx.AsyncClient, user: User, places: FakePlacesClient
+) -> None:
+    ref_id = "auto:" + "RAkPYywrD3QVV3AkC2lwDQ" * 40
+    places.details_by_id[ref_id] = place(ref_id, None, None, name="Chợ")
+
+    response = await client.get(f"{PLACES}/details", params={"id": ref_id}, headers=auth_for(user))
+
+    assert response.status_code == 200

@@ -124,6 +124,18 @@ async def test_item_with_place_upserts_once(
     assert await session.scalar(select(func.count()).select_from(Place)) == 1
 
 
+async def test_item_with_long_vietmap_ref_id(
+    client: httpx.AsyncClient, trip: dict, owner: User
+) -> None:
+    # VIETMAP ref ids are opaque base64 strings, often longer than 255 characters.
+    ref_id = "auto:" + "RAkPYywrD3QVV3AkC2lwDQ" * 40
+    place = {"google_place_id": ref_id, "name": "Chợ Đà Lạt", "lat": 11.94, "lng": 108.43}
+
+    item = await add_item(client, trip, owner, place=place)
+
+    assert item["place"]["google_place_id"] == ref_id
+
+
 async def test_patch_item(client: httpx.AsyncClient, trip: dict, owner: User) -> None:
     item = await add_item(client, trip, owner)
 
