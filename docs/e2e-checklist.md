@@ -50,7 +50,7 @@ Dùng hai tài khoản A và B (có thể dùng hai emulator, hoặc đăng xu�
 - [ ] B thêm mục "Cà phê của Bình" → A thấy mục này trong vòng 15 giây (hoặc kéo xuống để làm mới).
 - [ ] Hai người cùng sửa một mục: người lưu sau thấy "Có người vừa sửa mục này" và nội dung mình vừa nhập.
 - [ ] A rút ngắn chuyến đi để mất ngày có mục → hộp thoại hỏi xoá các mục đó → đồng ý → mục biến mất.
-- [ ] Tab Bản đồ mở được; có khoá Maps thì thấy ghim đánh số và tuyến đường "x km · y phút".
+- [ ] Tab Bản đồ mở được (bản đồ VIETMAP khi có `VIETMAP_TILE_KEY`, không có thì bản đồ demo); có địa điểm thì thấy ghim đánh số và tuyến đường "x km · y phút".
 - [ ] Tắt mạng emulator, mở lại chuyến đi → "Đang xem bản lưu tạm – không có mạng", không sửa được.
 - [ ] Quên mật khẩu cho A: nhập email → lấy mã 6 số trong log backend → đặt mật khẩu mới → đăng nhập bằng mật khẩu mới.
 - [ ] Tab Tôi: đổi tên, bản đồ tỉnh đã đến (chạm để đánh dấu, "Đã đến x/34"), "Chính sách quyền riêng tư" mở trình duyệt.

@@ -54,7 +54,7 @@ class PlacesClient(Protocol):
 
     async def text_search(
         self, q: str, included_type: str | None, lat: float | None, lng: float | None
-    ) -> list[PlaceOut]: ...
+    ) -> list[PlaceSuggestion]: ...
 
     async def details(self, place_id: str, session_token: str | None) -> PlaceOut: ...
 
@@ -151,7 +151,7 @@ class GooglePlacesClient:
 
     async def text_search(
         self, q: str, included_type: str | None, lat: float | None, lng: float | None
-    ) -> list[PlaceOut]:
+    ) -> list[PlaceSuggestion]:
         body: dict[str, Any] = {
             "textQuery": q,
             "languageCode": LANGUAGE,
@@ -162,7 +162,18 @@ class GooglePlacesClient:
         if included_type:
             body["includedType"] = included_type
         data = (await self._call("POST", "places:searchText", FIELD_MASK_SEARCH, json=body)).json()
-        return [p for p in map(_to_place, data.get("places") or []) if p is not None]
+        places = [p for p in map(_to_place, data.get("places") or []) if p is not None]
+        return [
+            PlaceSuggestion(
+                google_place_id=p.google_place_id or "",
+                main_text=p.name,
+                secondary_text=p.address,
+                types=[p.primary_type] if p.primary_type else [],
+                rating=p.rating,
+                rating_count=p.rating_count,
+            )
+            for p in places
+        ]
 
     async def details(self, place_id: str, session_token: str | None) -> PlaceOut:
         params = {"languageCode": LANGUAGE, "regionCode": REGION}
@@ -200,7 +211,7 @@ class FakePlacesClient:
     def __init__(
         self,
         *,
-        search_results: Sequence[PlaceOut] = (),
+        search_results: Sequence[PlaceSuggestion] = (),
         suggestions: Sequence[PlaceSuggestion] = (),
         details: dict[str, PlaceOut] | None = None,
         photos: dict[str, tuple[bytes, str]] | None = None,
@@ -225,7 +236,7 @@ class FakePlacesClient:
 
     async def text_search(
         self, q: str, included_type: str | None, lat: float | None, lng: float | None
-    ) -> list[PlaceOut]:
+    ) -> list[PlaceSuggestion]:
         self.calls.append(("text_search", q, included_type, lat, lng))
         self._check()
         return list(self.search_results)
@@ -248,6 +259,11 @@ class FakePlacesClient:
 
 
 def build_places_client(settings: Settings) -> PlacesClient:
+    if settings.places_provider == "vietmap" and settings.vietmap_api_key is not None:
+        from app.modules.places.vietmap import VietmapPlacesClient
+
+        http = httpx.AsyncClient(timeout=httpx.Timeout(10.0))
+        return VietmapPlacesClient(settings.vietmap_api_key.get_secret_value(), http)
     if settings.places_provider == "google" and settings.google_server_key is not None:
         http = httpx.AsyncClient(timeout=httpx.Timeout(10.0), follow_redirects=False)
         return GooglePlacesClient(settings.google_server_key.get_secret_value(), http)

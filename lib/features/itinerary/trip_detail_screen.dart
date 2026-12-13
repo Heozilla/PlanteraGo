@@ -6,7 +6,7 @@ import '../../core/api/api_error.dart';
 import '../../core/format.dart';
 import '../trips/trips_repository.dart';
 
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 
 import '../map/trip_map_tab.dart';
 import '../members/members_tab.dart';

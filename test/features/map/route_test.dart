@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 import 'package:planterago/features/itinerary/itinerary_repository.dart';
 import 'package:planterago/features/itinerary/models.dart';
@@ -98,8 +98,9 @@ void main() {
     final specs = buildMarkerSpecs(items);
 
     expect([for (final s in specs) '${s.item.id}:${s.label}'], ['early:1', 'late:2', 'd2:1']);
-    expect(specs[0].hue, BitmapDescriptor.hueOrange);
-    expect(specs[1].hue, BitmapDescriptor.hueViolet);
+    expect(specs[0].color, ItemKind.food.color);
+    expect(specs[1].color, ItemKind.stay.color);
+    expect(hexColor(ItemKind.sightseeing.color), '#0066FA');
   });
 
   group('map tab', () {

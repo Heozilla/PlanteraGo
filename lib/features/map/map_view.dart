@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:material_ui/material_ui.dart' hide Visibility;
 
+import '../../core/config.dart';
 import 'markers.dart';
 
 /// Everything a map needs to draw; the widget behind it is swappable (tests use a fake,
-/// since Google Maps is a native view).
+/// since the map is a native view).
 class MapViewData {
   const MapViewData({
     required this.markers,
@@ -34,31 +35,84 @@ typedef MapViewBuilder = Widget Function(MapViewData data);
 
 final mapViewBuilderProvider = Provider<MapViewBuilder>(
   (ref) =>
-      (data) => GoogleMapView(data: data),
+      (data) => VietmapView(data: data),
 );
 
 /// Centre of Vietnam, shown when there is nothing to fit.
 const vietnamCenter = LatLng(16.0, 106.5);
 
-class GoogleMapView extends StatefulWidget {
-  const GoogleMapView({super.key, required this.data});
+/// MapLibre map with VIETMAP tiles: numbered circles for items, plain pins, the route line.
+class VietmapView extends StatefulWidget {
+  const VietmapView({super.key, required this.data});
 
   final MapViewData data;
 
   @override
-  State<GoogleMapView> createState() => _GoogleMapViewState();
+  State<VietmapView> createState() => _VietmapViewState();
 }
 
-class _GoogleMapViewState extends State<GoogleMapView> {
-  GoogleMapController? _controller;
+class _VietmapViewState extends State<VietmapView> {
+  MapLibreMapController? _controller;
+  bool _styleReady = false;
 
   @override
-  void didUpdateWidget(GoogleMapView old) {
+  void didUpdateWidget(VietmapView old) {
     super.didUpdateWidget(old);
+    if (!_styleReady) return;
+    _drawAnnotations();
     List<LatLng> positions(MapViewData d) => d.markers.map((m) => m.position).toList();
     if (old.data.focus != widget.data.focus ||
         positions(old.data).toString() != positions(widget.data).toString()) {
       _moveCamera();
+    }
+  }
+
+  void _onCircleTapped(Circle circle) {
+    final itemId = circle.data?['itemId'];
+    final onTap = widget.data.onMarkerTap;
+    if (itemId == null || onTap == null) return;
+    for (final marker in widget.data.markers) {
+      if (marker.item.id == itemId) onTap(marker);
+    }
+  }
+
+  Future<void> _drawAnnotations() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final data = widget.data;
+    await controller.clearLines();
+    await controller.clearCircles();
+    await controller.clearSymbols();
+    if (data.route.length > 1) {
+      await controller.addLine(
+        LineOptions(geometry: data.route, lineColor: '#0066FA', lineWidth: 5, lineOpacity: 0.85),
+      );
+    }
+    for (final pin in data.pins) {
+      await controller.addCircle(
+        CircleOptions(
+          geometry: pin,
+          circleRadius: 9,
+          circleColor: '#D93025',
+          circleStrokeColor: '#FFFFFF',
+          circleStrokeWidth: 2,
+        ),
+      );
+    }
+    for (final m in data.markers) {
+      await controller.addCircle(
+        CircleOptions(
+          geometry: m.position,
+          circleRadius: 13,
+          circleColor: hexColor(m.color),
+          circleStrokeColor: '#FFFFFF',
+          circleStrokeWidth: 2,
+        ),
+        {'itemId': m.item.id},
+      );
+      await controller.addSymbol(
+        SymbolOptions(geometry: m.position, textField: m.label, textSize: 13, textColor: '#FFFFFF'),
+      );
     }
   }
 
@@ -87,46 +141,42 @@ class _GoogleMapViewState extends State<GoogleMapView> {
     controller.animateCamera(
       CameraUpdate.newLatLngBounds(
         LatLngBounds(southwest: LatLng(south, west), northeast: LatLng(north, east)),
-        56,
+        left: 56,
+        top: 56,
+        right: 56,
+        bottom: 56,
       ),
     );
   }
 
   @override
+  void dispose() {
+    _controller?.onCircleTapped.remove(_onCircleTapped);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final data = widget.data;
-    return GoogleMap(
+    return MapLibreMap(
+      styleString: mapStyleUrl,
       initialCameraPosition: const CameraPosition(target: vietnamCenter, zoom: 5),
       myLocationEnabled: data.myLocationEnabled,
-      myLocationButtonEnabled: false,
-      zoomControlsEnabled: false,
-      mapToolbarEnabled: false,
+      compassEnabled: false,
+      // Bottom right is taken by the "Thêm mục" button.
+      attributionButtonPosition: AttributionButtonPosition.bottomLeft,
       onMapCreated: (controller) {
         _controller = controller;
+        controller.onCircleTapped.add(_onCircleTapped);
+      },
+      onStyleLoadedCallback: () {
+        _styleReady = true;
+        _drawAnnotations();
         _moveCamera();
       },
-      onLongPress: data.onLongPress,
-      markers: {
-        for (final m in data.markers)
-          Marker(
-            markerId: MarkerId(m.item.id),
-            position: m.position,
-            icon: BitmapDescriptor.defaultMarkerWithHue(m.hue),
-            infoWindow: InfoWindow(title: '${m.label}. ${m.item.title}'),
-            onTap: data.onMarkerTap == null ? null : () => data.onMarkerTap!(m),
-          ),
-        for (final (i, pin) in data.pins.indexed)
-          Marker(markerId: MarkerId('pin$i'), position: pin),
-      },
-      polylines: {
-        if (data.route.length > 1)
-          Polyline(
-            polylineId: const PolylineId('route'),
-            points: data.route,
-            width: 5,
-            color: const Color(0xFF0066FA),
-          ),
-      },
+      onMapLongClick: data.onLongPress == null
+          ? null
+          : (point, coordinates) => data.onLongPress!(coordinates),
     );
   }
 }

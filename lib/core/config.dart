@@ -16,3 +16,12 @@ const publicWebUrl = String.fromEnvironment(
   'PUBLIC_WEB_URL',
   defaultValue: 'https://planterago.vn',
 );
+
+/// VIETMAP tilemap key for the map style (a client-side key, separate from the backend's service
+/// key). Without it the app falls back to MapLibre's demo map, fine for development only.
+const vietmapTileKey = String.fromEnvironment('VIETMAP_TILE_KEY');
+
+/// Map style URL for MapLibre.
+String get mapStyleUrl => vietmapTileKey.isEmpty
+    ? 'https://demotiles.maplibre.org/style.json'
+    : 'https://maps.vietmap.vn/maps/styles/tm/style.json?apikey=$vietmapTileKey';

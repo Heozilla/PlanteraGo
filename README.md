@@ -34,7 +34,7 @@ Mặc định email, ảnh, Google Places và Routes đều dùng bản giả: m
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
-Các `--dart-define` khác: `GOOGLE_WEB_CLIENT_ID` (đăng nhập Google), `PUBLIC_WEB_URL` (trang chính sách quyền riêng tư). Khoá Google Maps: `MAPS_API_KEY=...` trong `android/local.properties`.
+Các `--dart-define` khác: `GOOGLE_WEB_CLIENT_ID` (đăng nhập Google), `PUBLIC_WEB_URL` (trang chính sách quyền riêng tư), `VIETMAP_TILE_KEY` (bản đồ nền VIETMAP; thiếu thì dùng bản đồ demo của MapLibre).
 
 ## Kiểm thử
 

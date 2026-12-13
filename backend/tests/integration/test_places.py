@@ -30,15 +30,26 @@ def place(pid: str, rating: float | None, count: int | None, **kw: object) -> Pl
     )
 
 
+def hit(pid: str, rating: float | None, count: int | None) -> PlaceSuggestion:
+    return PlaceSuggestion(
+        google_place_id=pid,
+        main_text=pid,
+        secondary_text="Đà Lạt",
+        types=["tourist_attraction"],
+        rating=rating,
+        rating_count=count,
+    )
+
+
 @pytest.fixture
 def places() -> FakePlacesClient:
     return FakePlacesClient(
         search_results=[
-            place("low", 4.0, 5000),
-            place("none", None, None),
-            place("top-few", 4.8, 20),
-            place("top-many", 4.8, 900),
-            place("mid", 4.5, 100),
+            hit("low", 4.0, 5000),
+            hit("none", None, None),
+            hit("top-few", 4.8, 20),
+            hit("top-many", 4.8, 900),
+            hit("mid", 4.5, 100),
         ],
         suggestions=[
             PlaceSuggestion(
@@ -89,7 +100,7 @@ async def test_search_sorted_by_rating_then_count(
     first = response.json()[0]
     assert first["rating"] == 4.8
     assert first["rating_count"] == 900
-    assert first["photo_name"] == "places/top-many/photos/p1"
+    assert first["main_text"] == "top-many"
     assert places.calls == [("text_search", "tham quan", "tourist_attraction", 11.94, 108.43)]
 
 
@@ -125,6 +136,9 @@ async def test_autocomplete(
             "main_text": "Chợ Đà Lạt",
             "secondary_text": "Lâm Đồng",
             "types": ["market"],
+            "rating": None,
+            "rating_count": None,
+            "distance_km": None,
         }
     ]
     assert places.calls == [("autocomplete", "chợ", None, None, "sess-1")]
@@ -132,12 +146,16 @@ async def test_autocomplete(
 
 async def test_details(client: httpx.AsyncClient, user: User, places: FakePlacesClient) -> None:
     response = await client.get(
-        f"{PLACES}/ChIJ-cho", params={"session_token": "sess-1"}, headers=auth_for(user)
+        f"{PLACES}/details",
+        params={"id": "ChIJ-cho", "session_token": "sess-1"},
+        headers=auth_for(user),
     )
 
     assert response.status_code == 200
     assert response.json()["name"] == "Chợ Đà Lạt"
-    missing = await client.get(f"{PLACES}/ChIJ-missing", headers=auth_for(user))
+    missing = await client.get(
+        f"{PLACES}/details", params={"id": "ChIJ-missing"}, headers=auth_for(user)
+    )
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "place_not_found"
 
@@ -226,7 +244,21 @@ async def test_upstream_failure_is_502(
 
 
 @pytest.mark.parametrize(
-    "path", ["/search?q=a", "/autocomplete?q=a", "/ChIJ-cho", "/photo?name=places/a/photos/b"]
+    "path",
+    ["/search?q=a", "/autocomplete?q=a", "/details?id=ChIJ-cho", "/photo?name=places/a/photos/b"],
 )
 async def test_places_requires_auth(client: httpx.AsyncClient, path: str) -> None:
     assert (await client.get(PLACES + path)).status_code == 401
+
+
+async def test_details_accepts_vietmap_ref_ids(
+    client: httpx.AsyncClient, user: User, places: FakePlacesClient
+) -> None:
+    places.details_by_id["auto:abc123"] = place("auto:abc123", None, None, name="Chợ")
+
+    ok = await client.get(f"{PLACES}/details", params={"id": "auto:abc123"}, headers=auth_for(user))
+    bad = await client.get(f"{PLACES}/details", params={"id": "has space"}, headers=auth_for(user))
+
+    assert ok.status_code == 200
+    assert ok.json()["google_place_id"] == "auto:abc123"
+    assert bad.status_code == 404
