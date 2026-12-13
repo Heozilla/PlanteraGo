@@ -61,9 +61,10 @@ chmod 600 infra/prod.env
 | `PUBLIC_WEB_URL` | Có | | `https://<WEB_DOMAIN>`, dùng để tạo link mời `…/j/<token>`. |
 | `GOOGLE_CLIENT_IDS` | Có (để đăng nhập Google) | `[]` | Danh sách JSON mọi OAuth client ID được phép: Android và Web. |
 | `GOOGLE_WEB_CLIENT_ID` | Không | | Web client ID cho nút Google trên `/delete-account`. Phải có trong `GOOGLE_CLIENT_IDS`. |
-| `PLACES_PROVIDER` | Có | `fake` | `google` ở production. |
-| `ROUTES_PROVIDER` | Có | `fake` | `google` ở production. |
-| `GOOGLE_SERVER_KEY` | Khi dùng Google | | Khoá server cho Places API (New) và Routes API (mục 5). |
+| `PLACES_PROVIDER` | Có | `fake` | `vietmap` ở production (mục 5b). `google` chỉ dùng được với tài khoản thanh toán ngoài Việt Nam. |
+| `ROUTES_PROVIDER` | Có | `fake` | `vietmap` ở production. |
+| `VIETMAP_API_KEY` | Khi dùng VIETMAP | | Khoá **dịch vụ** VIETMAP cho tìm địa điểm và chỉ đường (mục 5b). Chỉ đặt trên server. |
+| `GOOGLE_SERVER_KEY` | Khi `*_PROVIDER=google` | | Khoá server cho Places API (New) và Routes API. Không dùng ở Việt Nam. |
 | `QUOTA_PLACES_PER_DAY` | Không | `300` | Lượt tìm/gợi ý/chi tiết địa điểm mỗi người mỗi ngày (không tính lượt lấy từ cache). |
 | `QUOTA_ROUTES_PER_DAY` | Không | `100` | Lượt tính tuyến đường mỗi người mỗi ngày (không tính lượt lấy từ cache). |
 | `EMAIL_PROVIDER` | Có | `fake` | `resend` hoặc `smtp`. |
@@ -117,22 +118,27 @@ docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env exec -
 
 Giữ bản sao lưu tối đa 30 ngày (chính sách quyền riêng tư đã ghi như vậy) và chép ra ngoài VPS.
 
-## 5. Google Cloud
+## 5. Google Cloud (chỉ đăng nhập Google)
 
-1. Tạo dự án, bật thanh toán, bật **Maps SDK for Android**, **Places API (New)**, **Routes API**.
-2. **Khoá Android** (dùng trong app, cho bản đồ):
-   - Application restrictions: *Android apps*, package `com.planterago.app` kèm SHA-1 của **khoá ký ứng dụng của Play** (Play Console → Kiểm tra tính toàn vẹn của ứng dụng → Ký ứng dụng) và SHA-1 của upload key / khoá debug để chạy thử.
-   - API restrictions: chỉ **Maps SDK for Android**.
-3. **Khoá server** (`GOOGLE_SERVER_KEY`):
-   - Application restrictions: *IP addresses*, chỉ IP của VPS.
-   - API restrictions: chỉ **Places API (New)** và **Routes API**.
-4. **OAuth (Google Sign-In)**: màn hình đồng ý OAuth (loại External, điền tên app, email hỗ trợ, link `/privacy`), rồi tạo:
-   - Client loại **Android**: package `com.planterago.app` + SHA-1 (cả khoá ký của Play và khoá debug).
-   - Client loại **Web application**: Authorized JavaScript origins `https://<WEB_DOMAIN>`. Client ID này là `GOOGLE_WEB_CLIENT_ID`, và app Android cũng dùng nó làm `serverClientId` để lấy ID token.
-   - Đưa cả hai client ID vào `GOOGLE_CLIENT_IDS`.
-5. **Chặn hoá đơn bất ngờ:**
-   - Billing → Budgets & alerts: đặt ngân sách tháng (ví dụ 20 USD) với cảnh báo 50%, 90%, 100%.
-   - APIs & Services → từng API → Quotas: đặt hạn mức mỗi ngày, ví dụ Places Text Search và Autocomplete vài nghìn lượt/ngày, Routes computeRoutes 1.000 lượt/ngày. Đây là lớp chặn thứ hai sau hạn mức theo người dùng của backend.
+> **Google Maps Platform không dùng được ở Việt Nam:** Google không cho tài khoản thanh toán đặt ở Việt Nam dùng Maps, Places, Routes (Việt Nam nằm trong danh sách *prohibited territories* của Maps Platform). Vì vậy bản đồ, tìm địa điểm và chỉ đường dùng **VIETMAP** (mục 5b). Google Cloud chỉ còn dùng cho **đăng nhập Google**, và phần này không cần bật thanh toán.
+
+1. Tạo project.
+2. **Google Auth Platform** (màn hình đồng ý OAuth): loại *External*, tên app, email hỗ trợ, authorized domain `<WEB_DOMAIN>`, link `/privacy`; bấm **Publish app** để chuyển sang *In production*. Với các scope mặc định (`email`, `profile`, `openid`), Google không bắt xác minh app.
+3. **Clients**:
+   - Loại **Web application**: Authorized JavaScript origins `https://<WEB_DOMAIN>`. Client ID này là `GOOGLE_WEB_CLIENT_ID`, và app Android dùng nó làm `serverClientId` để lấy ID token.
+   - Loại **Android**: package `com.planterago.app` + SHA-1. Tạo một client cho mỗi SHA-1: upload key, khoá debug của từng máy dev, và **khoá ký ứng dụng của Play** (Play Console → Kiểm tra tính toàn vẹn của ứng dụng → Ký ứng dụng).
+   - Đưa tất cả client ID vào `GOOGLE_CLIENT_IDS`.
+
+## 5b. VIETMAP (bản đồ, tìm địa điểm, chỉ đường)
+
+Đăng ký ở **maps.vietmap.vn** (Console). Gói miễn phí: 60.000 transaction, không cần thẻ. Cách tính: mỗi lần tìm/gợi ý/chi tiết địa điểm = 1; mỗi lần chỉ đường = 1 × (⌊số điểm / 5⌋ + 1); 25 ô bản đồ = 1.
+
+1. Tạo **khoá dịch vụ** (service key) cho Autocomplete v4, Place v4, Route v4 → `VIETMAP_API_KEY` trong `infra/prod.env`. Khoá này **chỉ để trên server**.
+2. Tạo **khoá tilemap** (bản đồ nền) → dùng khi build app: `--dart-define=VIETMAP_TILE_KEY=...`. Khoá này nằm trong app nên ai cũng đọc được; trong Console đặt giới hạn lượt dùng cho nó.
+3. Đặt `PLACES_PROVIDER=vietmap`, `ROUTES_PROVIDER=vietmap`.
+4. Theo dõi số transaction trong Console. Backend đã giới hạn mỗi người dùng 300 lượt tìm và 100 lượt chỉ đường mỗi ngày (`QUOTA_*`), và lưu kết quả tìm kiếm 15 phút, tuyến đường 24 giờ.
+
+Khác với Google: VIETMAP **không có điểm đánh giá ★ và ảnh địa điểm**, nên kết quả tìm giữ thứ tự liên quan của VIETMAP (kèm khoảng cách); không có chế độ đi bộ, nên "Đi bộ" tính theo quãng đường xe máy với tốc độ đi bộ.
 
 ## 6. Cloudflare R2
 

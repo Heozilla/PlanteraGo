@@ -59,16 +59,14 @@ async def test_text_search_sends_field_mask_and_region() -> None:
     assert circle["center"] == {"latitude": 11.94, "longitude": 108.43}
     assert circle["radius"] == 30000.0
 
+    # Text search returns suggestions; coordinates come from details().
     (place,) = places
     assert place.google_place_id == "ChIJ-cho"
-    assert place.name == "Chợ Đà Lạt"
-    assert place.address == "Nguyễn Thị Minh Khai, Đà Lạt"
-    assert (place.lat, place.lng) == (11.9429, 108.4372)
-    assert place.primary_type == "market"
+    assert place.main_text == "Chợ Đà Lạt"
+    assert place.secondary_text == "Nguyễn Thị Minh Khai, Đà Lạt"
+    assert place.types == ["market"]
     assert place.rating == 4.3
     assert place.rating_count == 25410
-    assert place.photo_name == "places/ChIJ-cho/photos/p1"
-    assert place.id is None
 
 
 def test_field_masks() -> None:
@@ -135,6 +133,9 @@ async def test_autocomplete() -> None:
             "main_text": "Chợ Đà Lạt",
             "secondary_text": "Đà Lạt, Lâm Đồng",
             "types": ["market", "point_of_interest"],
+            "rating": None,
+            "rating_count": None,
+            "distance_km": None,
         }
     ]
 

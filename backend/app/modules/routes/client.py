@@ -158,6 +158,11 @@ class FakeRoutesClient:
 
 
 def build_routes_client(settings: Settings) -> RoutesClient:
+    if settings.routes_provider == "vietmap" and settings.vietmap_api_key is not None:
+        from app.modules.routes.vietmap import VietmapRoutesClient
+
+        http = httpx.AsyncClient(timeout=httpx.Timeout(15.0))
+        return VietmapRoutesClient(settings.vietmap_api_key.get_secret_value(), http)
     if settings.routes_provider == "google" and settings.google_server_key is not None:
         http = httpx.AsyncClient(timeout=httpx.Timeout(15.0))
         return GoogleRoutesClient(settings.google_server_key.get_secret_value(), http)

@@ -34,7 +34,7 @@ keytool -list -v -keystore $env:USERPROFILE\keys\planterago-upload.jks -alias up
 ## 2. Build bản phát hành
 
 ```powershell
-flutter build appbundle --release --dart-define=API_BASE_URL=https://<API_DOMAIN>/api/v1 --dart-define=GOOGLE_WEB_CLIENT_ID=<web client id>
+flutter build appbundle --release --dart-define=API_BASE_URL=https://<API_DOMAIN>/api/v1 --dart-define=GOOGLE_WEB_CLIENT_ID=<web client id> --dart-define=VIETMAP_TILE_KEY=<khoá tilemap>
 ```
 
 File ra ở `build/app/outputs/bundle/release/app-release.aab`. Mỗi lần tải lên phải tăng `version` trong `pubspec.yaml` (ví dụ `1.0.0+1` → `1.0.1+2`, số sau dấu `+` là versionCode). targetSdk theo mặc định của Flutter (36).
@@ -69,7 +69,7 @@ Trả lời chung:
 | Mọi dữ liệu có được mã hoá khi truyền không? | Có (HTTPS) |
 | Người dùng có thể yêu cầu xoá dữ liệu không? | Có (trong app và URL web) |
 
-Các loại dữ liệu (không có loại nào được **chia sẻ** theo định nghĩa của Google: Google Maps/Places/Routes, Cloudflare, nhà cung cấp email và máy chủ xử lý dữ liệu thay mặt chúng ta với vai trò nhà cung cấp dịch vụ):
+Các loại dữ liệu (không có loại nào được **chia sẻ** theo định nghĩa của Google: VIETMAP (bản đồ, địa điểm, chỉ đường), đăng nhập Google, Cloudflare, nhà cung cấp email và máy chủ xử lý dữ liệu thay mặt chúng ta với vai trò nhà cung cấp dịch vụ):
 
 | Loại dữ liệu | Thu thập | Bắt buộc? | Mục đích | Xử lý tạm thời? |
 |---|---|---|---|---|

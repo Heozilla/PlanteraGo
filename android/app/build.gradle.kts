@@ -6,12 +6,6 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Google Maps key for the Android SDK: MAPS_API_KEY in android/local.properties (never
-// committed) or -PMAPS_API_KEY=... . Without it the map shows no tiles.
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
-}
 // Release signing: android/key.properties (never committed, see docs/play-release.md) with
 // storeFile, storePassword, keyAlias, keyPassword. Without it, release builds use the debug key
 // so they still run locally, but such a build cannot be uploaded to Google Play.
@@ -20,11 +14,6 @@ val keyProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 val hasReleaseKey = keyProperties.getProperty("storeFile") != null
-
-val mapsApiKey: String =
-    (project.findProperty("MAPS_API_KEY") as String?)
-        ?: localProperties.getProperty("MAPS_API_KEY")
-        ?: "MISSING_MAPS_API_KEY"
 
 android {
     namespace = "com.planterago.app"
@@ -53,7 +42,6 @@ android {
         // Build with -PwebDomain=example.com to use your own domain.
         manifestPlaceholders["webDomain"] =
             (project.findProperty("webDomain") as String?) ?: "planterago.vn"
-        manifestPlaceholders["mapsApiKey"] = mapsApiKey
     }
 
         signingConfigs {

@@ -27,18 +27,20 @@ class FakePlacesRepository implements PlacesRepository {
   }
 
   @override
-  Future<List<Place>> search(String query, {String? type, double? lat, double? lng}) async {
+  Future<List<PlaceSuggestion>> search(
+    String query, {
+    String? type,
+    double? lat,
+    double? lng,
+  }) async {
     calls.add('search $query $type');
     if (failWith != null) throw failWith!;
     return const [
-      Place(
+      PlaceSuggestion(
         googlePlaceId: 'g2',
-        name: 'Quán Bánh Căn',
-        address: 'Đà Lạt',
-        lat: 11.94,
-        lng: 108.43,
-        rating: 4.6,
-        ratingCount: 812,
+        mainText: 'Quán Bánh Căn',
+        secondaryText: 'Đà Lạt',
+        distanceKm: 1.2,
       ),
     ];
   }
@@ -105,7 +107,7 @@ void main() {
     expect(picked()?.name, 'Chợ Đà Lạt');
   });
 
-  testWidgets('category_chip_searches_and_shows_rating', (tester) async {
+  testWidgets('category_chip_searches_then_fetches_details', (tester) async {
     final repo = FakePlacesRepository();
     final (picked, _) = await openSheet(tester, repo);
 
@@ -113,9 +115,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.calls, ['search quán ăn ngon restaurant']);
-    expect(find.textContaining('★ 4.6 (812)'), findsOneWidget);
+    expect(find.textContaining('1,2 km · Đà Lạt'), findsOneWidget);
     await tester.tap(find.text('Quán Bánh Căn'));
     await tester.pumpAndSettle();
+    // Search hits have no coordinates: tapping one fetches its details.
+    expect(repo.calls.last, 'details g2');
     expect(picked()?.googlePlaceId, 'g2');
   });
 

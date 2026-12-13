@@ -1,16 +1,14 @@
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
+import 'package:material_ui/material_ui.dart' show Color;
 
 import '../itinerary/models.dart';
 import '../map/route_repository.dart';
 
-/// Marker hue for each item kind (BitmapDescriptor hues, 0–360).
-const kindHue = <ItemKind, double>{
-  ItemKind.sightseeing: BitmapDescriptor.hueAzure,
-  ItemKind.food: BitmapDescriptor.hueOrange,
-  ItemKind.transport: BitmapDescriptor.hueGreen,
-  ItemKind.stay: BitmapDescriptor.hueViolet,
-  ItemKind.other: BitmapDescriptor.hueRose,
-};
+/// "#RRGGBB" for map styles, from a Flutter colour.
+String hexColor(Color color) {
+  String two(double v) => (v * 255).round().toRadixString(16).padLeft(2, '0');
+  return '#${two(color.r)}${two(color.g)}${two(color.b)}'.toUpperCase();
+}
 
 /// What to draw for one item on the map: its position and its number within its day.
 class MarkerSpec {
@@ -18,7 +16,7 @@ class MarkerSpec {
     required this.item,
     required this.label,
     required this.position,
-    required this.hue,
+    required this.color,
   });
 
   final Item item;
@@ -26,7 +24,9 @@ class MarkerSpec {
   /// "1", "2"… in time order within the item's day.
   final String label;
   final LatLng position;
-  final double hue;
+
+  /// The item kind's colour.
+  final Color color;
 }
 
 /// Markers for the items that have a place, numbered per day in time order.
@@ -43,7 +43,7 @@ List<MarkerSpec> buildMarkerSpecs(Iterable<Item> items) {
           item: item,
           label: '${index + 1}',
           position: LatLng(item.place!.lat, item.place!.lng),
-          hue: kindHue[item.kind]!,
+          color: item.kind.color,
         ),
   ];
 }
