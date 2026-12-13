@@ -26,10 +26,15 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+# Per-IP limits allow a class on one Wi-Fi or a mobile carrier NAT (many people, one IP).
+SHARED_IP_LIMIT = 60
+
 
 @router.post("/register", status_code=201)
 async def register(body: RegisterIn, request: Request, session: DbSession) -> TokenPair:
-    await rate_limit.hit(session, f"register:ip:{client_ip(request)}", limit=5, window_seconds=60)
+    await rate_limit.hit(
+        session, f"register:ip:{client_ip(request)}", limit=SHARED_IP_LIMIT, window_seconds=60
+    )
     return await service.register(
         session,
         request.app.state.settings,
@@ -41,7 +46,12 @@ async def register(body: RegisterIn, request: Request, session: DbSession) -> To
 
 @router.post("/login")
 async def login(body: LoginIn, request: Request, session: DbSession, storage: Storage) -> TokenPair:
-    await rate_limit.hit(session, f"login:ip:{client_ip(request)}", limit=10, window_seconds=60)
+    await rate_limit.hit(
+        session, f"login:ip:{client_ip(request)}", limit=SHARED_IP_LIMIT, window_seconds=60
+    )
+    # Password guessing is limited per account, so a shared IP does not lock out a whole class.
+    email_key = hashlib.sha256(body.email.encode()).hexdigest()
+    await rate_limit.hit(session, f"login:email:{email_key}", limit=10, window_seconds=15 * 60)
     return await service.login(
         session,
         request.app.state.settings,
@@ -55,7 +65,9 @@ async def login(body: LoginIn, request: Request, session: DbSession, storage: St
 async def google(
     body: GoogleIn, request: Request, session: DbSession, verifier: Verifier, storage: Storage
 ) -> TokenPair:
-    await rate_limit.hit(session, f"google:ip:{client_ip(request)}", limit=10, window_seconds=60)
+    await rate_limit.hit(
+        session, f"google:ip:{client_ip(request)}", limit=SHARED_IP_LIMIT, window_seconds=60
+    )
     return await service.google_sign_in(
         session, request.app.state.settings, verifier, body.id_token, storage
     )
@@ -91,7 +103,7 @@ async def forgot_password(
     # Same limits, response and timing whether or not the email exists.
     email_key = hashlib.sha256(body.email.encode()).hexdigest()
     await rate_limit.hit(
-        session, f"forgot:ip:{client_ip(request)}", limit=20, window_seconds=15 * 60
+        session, f"forgot:ip:{client_ip(request)}", limit=SHARED_IP_LIMIT, window_seconds=15 * 60
     )
     await rate_limit.hit(session, f"forgot:email:{email_key}", limit=3, window_seconds=15 * 60)
     code = await service.request_password_reset(session, body.email)
@@ -122,7 +134,9 @@ async def _send_reset_code(mailer: EmailSender, to: str, code: str) -> None:
 
 @router.post("/password/reset", status_code=204)
 async def reset_password(body: ResetIn, request: Request, session: DbSession) -> Response:
-    await rate_limit.hit(session, f"reset:ip:{client_ip(request)}", limit=10, window_seconds=60)
+    await rate_limit.hit(
+        session, f"reset:ip:{client_ip(request)}", limit=SHARED_IP_LIMIT, window_seconds=60
+    )
     await service.reset_password(
         session, email=body.email, code=body.code, new_password=body.new_password
     )

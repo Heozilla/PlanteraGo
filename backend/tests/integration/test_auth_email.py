@@ -155,6 +155,25 @@ async def test_logout_revokes_refresh(client: httpx.AsyncClient) -> None:
     assert response.status_code == 401
 
 
+async def test_shared_ip_is_not_limited_like_one_person(client: httpx.AsyncClient) -> None:
+    # A class on one Wi-Fi (or a carrier NAT) shares an IP: each person must still get through.
+    for i in range(12):
+        created = await client.post(
+            REGISTER,
+            json={
+                "email": f"sv{i}@example.com",
+                "password": "matkhau123",
+                "display_name": f"SV {i}",
+            },
+        )
+        assert created.status_code == 201
+    for i in range(12):
+        response = await client.post(
+            LOGIN, json={"email": f"sv{i}@example.com", "password": "matkhau123"}
+        )
+        assert response.status_code == 200
+
+
 async def test_login_rate_limited(client: httpx.AsyncClient) -> None:
     await register(client)
 
