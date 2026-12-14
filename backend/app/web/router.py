@@ -10,6 +10,7 @@ import secrets
 from datetime import date
 from functools import cache
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -20,6 +21,24 @@ from app.modules.invites import service as invites
 router = APIRouter(include_in_schema=False)
 
 PLAY_URL = "https://play.google.com/store/apps/details?id=com.planterago.app"
+APP_PACKAGE = "com.planterago.app"
+
+
+def _open_app_url(public_web_url: str, token: str) -> str:
+    """An Android intent link that opens the invite in the app, or Google Play without it.
+
+    App Links only open the app from a browser that hands them off and after Android verified
+    the domain; in-app browsers (Zalo, Messenger) never do. An explicit intent works everywhere
+    Chrome handles the tap.
+    """
+    host = urlsplit(public_web_url).netloc
+    fallback = quote(PLAY_URL, safe="")
+    return (
+        f"intent://{host}/j/{quote(token, safe='')}#Intent;scheme=https;package={APP_PACKAGE};"
+        f"S.browser_fallback_url={fallback};end"
+    )
+
+
 ROLE_LABELS = {"editor": "Chỉnh sửa", "viewer": "Chỉ xem"}
 _TEMPLATES = Path(__file__).parent / "templates"
 _BASE_HEADERS = {
@@ -59,7 +78,7 @@ def _vn_date(value: date) -> str:
 
 
 @router.get("/j/{token}")
-async def join_page(token: str, session: DbSession) -> HTMLResponse:
+async def join_page(token: str, request: Request, session: DbSession) -> HTMLResponse:
     data = await invites.join_page_data(session, token) if len(token) <= 100 else None
     if data is None:
         body = _fill(_template("join_invalid.html"), {"play_url": PLAY_URL})
@@ -76,6 +95,9 @@ async def join_page(token: str, session: DbSession) -> HTMLResponse:
             "role_label": ROLE_LABELS.get(preview.role, preview.role),
             "room_code": html.escape(room_code),
             "play_url": PLAY_URL,
+            "open_app_url": html.escape(
+                _open_app_url(request.app.state.settings.public_web_url, token)
+            ),
         },
     )
     return _page(f"Mời tham gia {preview.trip_name}", body, 200)

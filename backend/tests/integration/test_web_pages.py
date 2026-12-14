@@ -50,6 +50,21 @@ async def test_join_page_shows_trip_and_code(client: httpx.AsyncClient, owner: U
     assert response.headers["x-robots-tag"] == "noindex"
 
 
+async def test_join_page_opens_the_app(client: httpx.AsyncClient, owner: User) -> None:
+    # Links opened in a browser that does not hand off App Links (Zalo, Messenger, or before
+    # Android verified the domain) still reach the app through an explicit intent.
+    invite = await make_invite(client, owner)
+    token = invite["link_url"].rsplit("/j/", 1)[1]
+
+    html = (await client.get(token_path(invite))).text
+
+    assert (
+        f'href="intent://planterago.test/j/{token}#Intent;scheme=https;package=com.planterago.app;'
+    ) in html
+    assert "S.browser_fallback_url=https%3A%2F%2Fplay.google.com" in html
+    assert "Mở trong ứng dụng PlanteraGo" in html
+
+
 async def test_join_page_invalid_token_404_friendly(client: httpx.AsyncClient, owner: User) -> None:
     invite = await make_invite(client, owner)
     await client.delete(
