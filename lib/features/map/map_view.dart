@@ -178,6 +178,14 @@ class _VietmapViewState extends State<VietmapView> {
     final data = widget.data;
     return MapLibreMap(
       styleString: mapStyleUrl,
+      // Later types draw on top: numbers (symbols) above their circles. The plugin's default puts
+      // circles over symbols, hiding the marker numbers.
+      annotationOrder: const [
+        AnnotationType.fill,
+        AnnotationType.line,
+        AnnotationType.circle,
+        AnnotationType.symbol,
+      ],
       // The map takes every drag on it, so panning does not swipe the tabs (or close a sheet).
       gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
       initialCameraPosition: const CameraPosition(target: vietnamCenter, zoom: 5),
