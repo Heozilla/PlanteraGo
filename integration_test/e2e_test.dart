@@ -30,6 +30,14 @@ void main() {
       }
     }
 
+    Future<void> waitGone(Finder finder, {int seconds = 20}) async {
+      final end = DateTime.now().add(Duration(seconds: seconds));
+      while (finder.evaluate().isNotEmpty) {
+        if (DateTime.now().isAfter(end)) throw TestFailure('Still showing $finder');
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
     Future<void> waitFor(Finder finder, {int seconds = 20}) async {
       final end = DateTime.now().add(Duration(seconds: seconds));
       while (finder.evaluate().isEmpty) {
@@ -183,6 +191,8 @@ void main() {
 
     // 6. A shortens the trip: day 1 items would be lost, so the app asks first.
     await tapKey('trip.edit');
+    // Wait for the trip to load: filling the form from the server would undo dates set earlier.
+    await waitFor(find.byKey(const Key('trip.save')));
     tester
         .state<TripFormScreenState>(find.byType(TripFormScreen))
         .setDates(
@@ -194,7 +204,8 @@ void main() {
     await screenshot('a-shrink-confirmation');
     await tapKey('trip.confirmShrink');
     await waitFor(find.text('Lịch trình'));
-    expect(find.text('Ăn sáng bánh căn'), findsNothing);
+    // The trip reloads from the server after the change; wait for the removed item to go.
+    await waitGone(find.text('Ăn sáng bánh căn'));
 
     // 7. The map tab opens (tiles need a Maps key; markers and filters work without).
     await tapText('Bản đồ');

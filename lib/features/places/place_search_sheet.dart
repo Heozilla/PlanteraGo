@@ -177,6 +177,7 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
             SizedBox(
               height: 52,
               child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 children: [
@@ -200,6 +201,7 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
               ),
             Expanded(
               child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
                   for (final s in _suggestions)
                     ListTile(
