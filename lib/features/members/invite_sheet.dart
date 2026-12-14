@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
 import '../../core/share.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/primary_button.dart';
 import '../trips/models.dart';
 import 'members_repository.dart';
@@ -109,10 +110,11 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
             Text('Mã phòng', style: theme.textTheme.labelLarge),
             const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: const EdgeInsets.symmetric(vertical: 16),
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(14),
+                color: AppColors.surfaceSoft,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.blue.withValues(alpha: 0.25)),
               ),
               child: Text(
                 invite.roomCode,
@@ -120,7 +122,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
                 style: theme.textTheme.headlineMedium?.copyWith(
                   letterSpacing: 6,
                   fontWeight: FontWeight.w800,
-                  color: theme.colorScheme.onPrimaryContainer,
+                  color: AppColors.blue,
                 ),
               ),
             ),

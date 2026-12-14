@@ -61,7 +61,6 @@ class _AppTextFieldState extends State<AppTextField> {
         helperText: widget.helperText,
         counterText: '',
         prefixIcon: widget.icon == null ? null : Icon(widget.icon),
-        border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
         suffixIcon: widget.password
             ? IconButton(
                 tooltip: _obscured ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',

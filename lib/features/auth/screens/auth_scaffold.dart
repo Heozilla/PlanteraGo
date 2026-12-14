@@ -25,59 +25,130 @@ class AuthScaffold extends StatelessWidget {
       child: Scaffold(
         body: DecoratedBox(
           decoration: const BoxDecoration(gradient: AppColors.brandGradient),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 56,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: showBack
-                        ? const BackButton(color: Colors.white)
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-                Image.asset('assets/images/logo_mark.png', height: 64, excludeFromSemantics: true),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(
-                    subtitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.88)),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Expanded(
+          child: Stack(
+            children: [
+              Positioned(
+                top: -40,
+                right: -30,
+                child: IgnorePointer(
                   child: Container(
-                    width: double.infinity,
+                    width: 180,
+                    height: 180,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.10),
                     ),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
-                          child: child,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 90,
+                left: -50,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 140,
+                    height: 140,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 48,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: showBack
+                            ? const BackButton(color: Colors.white)
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                    Container(
+                      width: 78,
+                      height: 78,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0x2EFFFFFF),
+                        border: Border.all(color: const Color(0x4DFFFFFF)),
+                      ),
+                      child: Image.asset(
+                        'assets/images/logo_mark.png',
+                        height: 48,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+                      ),
+                      child: const Text(
+                        'PlanteraGo',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 10),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.90)),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        decoration: const BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color(0x1A001E5A),
+                              blurRadius: 24,
+                              offset: Offset(0, -6),
+                            ),
+                          ],
+                        ),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 440),
+                              child: child,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -91,14 +162,16 @@ class OrDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.outlineVariant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 20),
       child: Row(
         children: [
-          Expanded(child: Divider(color: color)),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('hoặc')),
-          Expanded(child: Divider(color: color)),
+          Expanded(child: Divider(color: AppColors.border)),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: Text('hoặc', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+          ),
+          Expanded(child: Divider(color: AppColors.border)),
         ],
       ),
     );

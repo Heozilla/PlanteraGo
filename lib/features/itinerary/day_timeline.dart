@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../map/markers.dart';
 import '../map/route_overlay.dart';
 import '../map/route_repository.dart';
@@ -64,11 +65,34 @@ class _DayTimelineState extends State<DayTimeline> with TickerProviderStateMixin
     final days = widget.detail.trip.days;
     return Column(
       children: [
-        TabBar.secondary(
-          controller: _tabs,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [for (var i = 0; i < days.length; i++) Tab(text: dayLabel(i, days[i]))],
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(bottom: BorderSide(color: AppColors.border)),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: TabBar.secondary(
+            controller: _tabs,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            indicatorPadding: const EdgeInsets.symmetric(vertical: 4),
+            indicator: BoxDecoration(
+              color: AppColors.surfaceSoft,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: AppColors.blue.withValues(alpha: 0.35)),
+            ),
+            indicatorSize: TabBarIndicatorSize.tab,
+            dividerColor: Colors.transparent,
+            labelColor: AppColors.blue,
+            unselectedLabelColor: AppColors.textSecondary,
+            labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+            tabs: [
+              for (var i = 0; i < days.length; i++) Tab(height: 38, text: dayLabel(i, days[i])),
+            ],
+          ),
         ),
         Expanded(
           child: TabBarView(
@@ -126,13 +150,21 @@ class _DayList extends ConsumerWidget {
         padding: const EdgeInsets.all(32),
         children: [
           const SizedBox(height: 48),
-          Icon(Icons.schedule, size: 56, color: Theme.of(context).colorScheme.outline),
-          const SizedBox(height: 12),
+          Center(
+            child: Container(
+              width: 72,
+              height: 72,
+              decoration: const BoxDecoration(color: AppColors.surfaceSoft, shape: BoxShape.circle),
+              child: const Icon(Icons.schedule, size: 36, color: AppColors.blue),
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(
             canEdit
                 ? 'Chưa có hoạt động nào. Bấm "Thêm mục" để bắt đầu.'
                 : 'Chưa có hoạt động nào.',
             textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
           ),
         ],
       );
