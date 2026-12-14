@@ -48,9 +48,8 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   void _kickOut() {
     if (_leaving || !mounted) return;
     _leaving = true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Bạn không còn ở trong chuyến đi này')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Bạn không còn ở trong chuyến đi này')));
     ref.invalidate(tripsProvider);
     context.go('/trips');
   }
@@ -75,9 +74,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
 
   LatLng? _near(TripDetail detail) {
     final destination = detail.trip.destination;
-    return destination == null
-        ? null
-        : LatLng(destination.lat, destination.lng);
+    return destination == null ? null : LatLng(destination.lat, destination.lng);
   }
 
   Future<void> _addItem(TripDetail detail) async {
@@ -105,8 +102,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  error is ApiError &&
-                          (error.status == 403 || error.status == 404)
+                  error is ApiError && (error.status == 403 || error.status == 404)
                       ? 'Bạn không ở trong chuyến đi này, hoặc chuyến đi đã bị xoá.'
                       : error is ApiError
                       ? error.message
@@ -115,8 +111,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton.tonal(
-                  onPressed: () =>
-                      ref.invalidate(tripDetailProvider(widget.tripId)),
+                  onPressed: () => ref.invalidate(tripDetailProvider(widget.tripId)),
                   child: const Text('Thử lại'),
                 ),
               ],
