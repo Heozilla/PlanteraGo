@@ -4,7 +4,10 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.planterago.app",
-      "sha256_cert_fingerprints": ["38:36:19:D1:A0:A2:CE:FC:B1:E7:8C:71:22:50:A7:6B:EB:B5:D9:64:1F:F2:68:0B:7F:C3:83:FB:14:65:16:A2"]
+      "sha256_cert_fingerprints": [
+        "2F:18:26:BA:6E:4C:41:35:C7:9F:FB:24:F6:15:11:98:7A:0F:19:11:96:0F:12:1D:F7:78:FD:8A:52:E1:77:24",
+        "38:36:19:D1:A0:A2:CE:FC:B1:E7:8C:71:22:50:A7:6B:EB:B5:D9:64:1F:F2:68:0B:7F:C3:83:FB:14:65:16:A2"
+      ]
     }
   }
 ]
