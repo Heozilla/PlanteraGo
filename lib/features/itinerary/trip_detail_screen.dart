@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
+import '../provinces/provinces.dart';
 import '../trips/trips_repository.dart';
 
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
@@ -134,24 +136,76 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   Widget _scaffold(BuildContext context, TripDetail detail) {
     final trip = detail.trip;
     final tabs = DefaultTabController.of(context);
+    final province = kProvinceByCode[trip.provinceCode]?.shortName ?? trip.provinceCode;
     return Scaffold(
       appBar: AppBar(
-        title: Text(trip.name, overflow: TextOverflow.ellipsis),
+        backgroundColor: AppColors.surface,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              trip.name,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            Text(
+              '${formatDateRange(trip.startDate, trip.endDate)} · $province',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
         actions: [
           if (detail.canEdit)
-            IconButton(
-              key: const Key('trip.edit'),
-              tooltip: 'Sửa chuyến đi',
-              onPressed: () => context.go('/trips/${trip.id}/edit'),
-              icon: const Icon(Icons.edit_outlined),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                key: const Key('trip.edit'),
+                tooltip: 'Sửa chuyến đi',
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.surfaceSoft,
+                  foregroundColor: AppColors.blue,
+                ),
+                onPressed: () => context.go('/trips/${trip.id}/edit'),
+                icon: const Icon(Icons.edit_outlined, size: 20),
+              ),
             ),
         ],
-        bottom: const TabBar(
-          tabs: [
-            Tab(text: 'Lịch trình'),
-            Tab(text: 'Bản đồ'),
-            Tab(text: 'Thành viên'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(54),
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEEF2F6),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: TabBar(
+              indicator: BoxDecoration(
+                color: AppColors.blue,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              indicatorSize: TabBarIndicatorSize.tab,
+              dividerColor: Colors.transparent,
+              labelColor: Colors.white,
+              unselectedLabelColor: AppColors.textSecondary,
+              labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              tabs: const [
+                Tab(height: 36, text: 'Lịch trình'),
+                Tab(height: 36, text: 'Bản đồ'),
+                Tab(height: 36, text: 'Thành viên'),
+              ],
+            ),
+          ),
         ),
       ),
       // Only on the itinerary tab: elsewhere it would cover content (the members' menus).
@@ -173,13 +227,24 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
           if (detail.offline)
             Container(
               width: double.infinity,
-              color: Theme.of(context).colorScheme.tertiaryContainer,
+              decoration: const BoxDecoration(
+                color: Color(0xFFFFF7ED),
+                border: Border(
+                  top: BorderSide(color: Color(0xFFFED7AA)),
+                  bottom: BorderSide(color: Color(0xFFFED7AA)),
+                ),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: const Row(
                 children: [
-                  Icon(Icons.cloud_off, size: 18),
+                  Icon(Icons.cloud_off, size: 18, color: AppColors.accentOrange),
                   SizedBox(width: 8),
-                  Expanded(child: Text('Đang xem bản lưu tạm – không có mạng')),
+                  Expanded(
+                    child: Text(
+                      'Đang xem bản lưu tạm – không có mạng',
+                      style: TextStyle(color: Color(0xFF9A3412), fontWeight: FontWeight.w500),
+                    ),
+                  ),
                 ],
               ),
             ),

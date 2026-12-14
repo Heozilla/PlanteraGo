@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/primary_button.dart';
 import 'models.dart';
 import 'trip_card.dart';
 import 'trips_repository.dart';
@@ -18,13 +20,25 @@ class TripsListScreen extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Chuyến đi'),
+        backgroundColor: AppColors.canvas,
+        title: const Text(
+          'Chuyến đi',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+        ),
         actions: [
-          IconButton(
-            key: const Key('trips.join'),
-            tooltip: 'Nhập mã phòng',
-            icon: const Icon(Icons.vpn_key_outlined),
-            onPressed: () => showJoinCodeDialog(context),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              key: const Key('trips.join'),
+              tooltip: 'Nhập mã phòng',
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.surface,
+                foregroundColor: AppColors.blue,
+                side: const BorderSide(color: AppColors.border),
+              ),
+              icon: const Icon(Icons.vpn_key_outlined, size: 20),
+              onPressed: () => showJoinCodeDialog(context),
+            ),
           ),
         ],
       ),
@@ -64,20 +78,43 @@ class _TripList extends StatelessWidget {
       ..sort((a, b) => a.startDate.compareTo(b.startDate));
     final past = trips.where((t) => !t.isCurrentOrUpcoming(today)).toList()
       ..sort((a, b) => b.endDate.compareTo(a.endDate));
-    Widget header(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+    Widget header(String text, Color dotColor) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
     Widget card(TripSummary trip) => Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 14),
       child: TripCard(trip: trip, onTap: () => context.go('/trips/${trip.id}')),
     );
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       children: [
-        if (current.isNotEmpty) ...[header('Sắp tới / Đang diễn ra'), ...current.map(card)],
-        if (past.isNotEmpty) ...[header('Đã qua'), ...past.map(card)],
+        if (current.isNotEmpty) ...[
+          header('Sắp tới / Đang diễn ra', AppColors.blue),
+          ...current.map(card),
+        ],
+        if (past.isNotEmpty) ...[header('Đã qua', AppColors.textMuted), ...past.map(card)],
       ],
     );
   }
@@ -93,30 +130,45 @@ class _EmptyTrips extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(32),
       children: [
-        const SizedBox(height: 48),
-        Icon(Icons.travel_explore, size: 72, color: theme.colorScheme.primary),
-        const SizedBox(height: 16),
+        const SizedBox(height: 40),
+        Center(
+          child: Container(
+            width: 96,
+            height: 96,
+            decoration: const BoxDecoration(color: AppColors.surfaceSoft, shape: BoxShape.circle),
+            child: const Icon(Icons.travel_explore, size: 48, color: AppColors.blue),
+          ),
+        ),
+        const SizedBox(height: 20),
         Text(
           'Chưa có chuyến đi nào',
           textAlign: TextAlign.center,
-          style: theme.textTheme.titleLarge,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
         const SizedBox(height: 8),
         const Text(
           'Tạo chuyến đi mới rồi mời bạn bè, hoặc nhập mã phòng bạn được gửi.',
           textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.textSecondary, height: 1.4),
         ),
-        const SizedBox(height: 24),
-        FilledButton.icon(
-          onPressed: () => context.go('/trips/new'),
+        const SizedBox(height: 28),
+        PrimaryButton(
+          label: 'Tạo chuyến đi',
           icon: const Icon(Icons.add),
-          label: const Text('Tạo chuyến đi'),
+          onPressed: () => context.go('/trips/new'),
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () => showJoinCodeDialog(context),
-          icon: const Icon(Icons.vpn_key_outlined),
-          label: const Text('Nhập mã phòng'),
+        SizedBox(
+          height: 50,
+          child: OutlinedButton.icon(
+            onPressed: () => showJoinCodeDialog(context),
+            icon: const Icon(Icons.vpn_key_outlined),
+            label: const Text('Nhập mã phòng'),
+          ),
         ),
       ],
     );

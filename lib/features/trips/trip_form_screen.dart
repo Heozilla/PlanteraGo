@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
 import '../../core/media/upload_image.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
 import '../itinerary/trip_detail_controller.dart';
@@ -306,12 +307,18 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: AppColors.cardShadows,
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: _coverPath != null
-                    ? SizedBox(height: 160, child: Image.file(File(_coverPath!), fit: BoxFit.cover))
-                    : TripCover(url: _removeCover ? null : trip?.coverUrl, height: 160),
+                    ? SizedBox(height: 172, child: Image.file(File(_coverPath!), fit: BoxFit.cover))
+                    : TripCover(url: _removeCover ? null : trip?.coverUrl, height: 172),
               ),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   TextButton.icon(
@@ -335,53 +342,69 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
               ),
               const SizedBox(height: 8),
               FormErrorBanner(_error),
-              AppTextField(
-                key: const Key('trip.name'),
-                controller: _name,
-                label: 'Tên chuyến đi',
-                icon: Icons.edit_outlined,
-                maxLength: maxTripNameLength,
-                enabled: !_busy,
-                validator: (value) =>
-                    (value ?? '').trim().isEmpty ? 'Vui lòng nhập tên chuyến đi' : null,
-              ),
-              const SizedBox(height: 16),
-              _PickerField(
-                key: const Key('trip.province'),
-                icon: Icons.place_outlined,
-                label: 'Tỉnh/thành điểm đến',
-                value: province?.shortName,
-                error: _submitted && _provinceCode == null ? 'Vui lòng chọn tỉnh/thành' : null,
-                onTap: _busy ? null : _pickProvince,
-              ),
-              const SizedBox(height: 16),
-              _PickerField(
-                key: const Key('trip.dates'),
-                icon: Icons.date_range,
-                label: 'Ngày đi – ngày về',
-                value: _start != null && _end != null
-                    ? '${formatDateRange(_start!, _end!)} · ${tripDays(_start!, _end!)} ngày'
-                    : null,
-                error: datesError,
-                onTap: _busy ? null : _pickDates,
-              ),
-              const SizedBox(height: 16),
-              _PickerField(
-                key: const Key('trip.destination'),
-                icon: Icons.location_city_outlined,
-                label: 'Địa điểm cụ thể (không bắt buộc)',
-                value: _destination?.name,
-                error: null,
-                onTap: _busy ? null : _pickDestination,
-              ),
-              if (_destination != null)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _busy ? null : () => setState(() => _destination = null),
-                    child: const Text('Bỏ địa điểm'),
-                  ),
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: AppColors.cardShadows,
                 ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppTextField(
+                      key: const Key('trip.name'),
+                      controller: _name,
+                      label: 'Tên chuyến đi',
+                      icon: Icons.edit_outlined,
+                      maxLength: maxTripNameLength,
+                      enabled: !_busy,
+                      validator: (value) =>
+                          (value ?? '').trim().isEmpty ? 'Vui lòng nhập tên chuyến đi' : null,
+                    ),
+                    const SizedBox(height: 16),
+                    _PickerField(
+                      key: const Key('trip.province'),
+                      icon: Icons.place_outlined,
+                      label: 'Tỉnh/thành điểm đến',
+                      value: province?.shortName,
+                      error: _submitted && _provinceCode == null
+                          ? 'Vui lòng chọn tỉnh/thành'
+                          : null,
+                      onTap: _busy ? null : _pickProvince,
+                    ),
+                    const SizedBox(height: 16),
+                    _PickerField(
+                      key: const Key('trip.dates'),
+                      icon: Icons.date_range,
+                      label: 'Ngày đi – ngày về',
+                      value: _start != null && _end != null
+                          ? '${formatDateRange(_start!, _end!)} · ${tripDays(_start!, _end!)} ngày'
+                          : null,
+                      error: datesError,
+                      onTap: _busy ? null : _pickDates,
+                    ),
+                    const SizedBox(height: 16),
+                    _PickerField(
+                      key: const Key('trip.destination'),
+                      icon: Icons.location_city_outlined,
+                      label: 'Địa điểm cụ thể (không bắt buộc)',
+                      value: _destination?.name,
+                      error: null,
+                      onTap: _busy ? null : _pickDestination,
+                    ),
+                    if (_destination != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _busy ? null : () => setState(() => _destination = null),
+                          child: const Text('Bỏ địa điểm'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 24),
               PrimaryButton(
                 key: const Key('trip.save'),
@@ -390,7 +413,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
                 onPressed: _save,
               ),
               if (trip != null && trip.myRole.isOwner) ...[
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 TextButton.icon(
                   key: const Key('trip.delete'),
                   style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
@@ -434,9 +457,8 @@ class _PickerField extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           errorText: error,
-          prefixIcon: Icon(icon),
-          suffixIcon: const Icon(Icons.expand_more),
-          border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+          prefixIcon: Icon(icon, color: AppColors.textSecondary),
+          suffixIcon: const Icon(Icons.expand_more, color: AppColors.textSecondary),
         ),
         child: value == null ? null : Text(value!),
       ),

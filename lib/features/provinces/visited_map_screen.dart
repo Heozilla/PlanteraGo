@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/theme/app_colors.dart';
 import 'geo.dart';
 import 'province_map.dart';
 import 'provinces.dart';
@@ -39,46 +40,138 @@ class VisitedMapScreen extends ConsumerWidget {
       body: switch ((shapes, visited)) {
         (AsyncData(value: final map), AsyncData(value: final rows)) => Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Row(
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.border),
+                boxShadow: AppColors.cardShadows,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  VisitedCounter(style: theme.textTheme.titleLarge),
-                  const Spacer(),
-                  Text('Chạm vào tỉnh để đánh dấu', style: theme.textTheme.bodySmall),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: VisitedCounter(
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${(rows.length * 100 / kProvinces.length).round()}%',
+                          style: const TextStyle(
+                            color: AppColors.blue,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: (rows.length / kProvinces.length).clamp(0.0, 1.0),
+                      minHeight: 8,
+                      backgroundColor: AppColors.border,
+                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.blue),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.canvas,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      'Chạm vào tỉnh để đánh dấu',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
             Expanded(
-              child: InteractiveViewer(
-                maxScale: 6,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: ProvinceMap(
-                    shapes: map,
-                    visited: rows.keys.toSet(),
-                    onTap: (code) => _toggle(context, ref, code),
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                decoration: BoxDecoration(
+                  color: AppColors.mapOcean,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InteractiveViewer(
+                  maxScale: 6,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: ProvinceMap(
+                      shapes: map,
+                      visited: rows.keys.toSet(),
+                      onTap: (code) => _toggle(context, ref, code),
+                    ),
                   ),
                 ),
               ),
             ),
             if (rows.isNotEmpty)
-              SizedBox(
-                height: 56,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+              Container(
+                decoration: const BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border(top: BorderSide(color: AppColors.border)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                padding: const EdgeInsets.only(top: 10, bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final p in kProvinces.where((p) => rows.containsKey(p.code)))
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Chip(
-                          avatar: rows[p.code]!.source == 'trip'
-                              ? const Icon(Icons.luggage, size: 16)
-                              : null,
-                          label: Text(p.shortName),
+                    const Padding(
+                      padding: EdgeInsets.only(left: 16, bottom: 8),
+                      child: Text(
+                        'Đã đặt chân',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
                         ),
                       ),
+                    ),
+                    SizedBox(
+                      height: 38,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          for (final p in kProvinces.where((p) => rows.containsKey(p.code)))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Chip(
+                                avatar: rows[p.code]!.source == 'trip'
+                                    ? const Icon(Icons.luggage, size: 15, color: AppColors.blue)
+                                    : null,
+                                label: Text(p.shortName),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

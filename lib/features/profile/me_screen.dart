@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config.dart';
 import '../../core/links.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
 import 'visited_card.dart';
@@ -40,76 +41,173 @@ class MeScreen extends ConsumerWidget {
     if (me == null) return const Scaffold(body: SizedBox.shrink());
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Tôi')),
+      appBar: AppBar(
+        backgroundColor: AppColors.canvas,
+        title: const Text(
+          'Tôi',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          Row(
-            children: [
-              UserAvatar(name: me.displayName, url: me.avatarUrl, radius: 34),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(me.displayName, style: theme.textTheme.titleLarge),
-                    const SizedBox(height: 2),
-                    Text(me.email, style: theme.textTheme.bodyMedium),
-                  ],
-                ),
+          Container(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [AppColors.surfaceSoft, AppColors.surface],
               ),
-              IconButton.filledTonal(
-                key: const Key('me.edit'),
-                tooltip: 'Sửa hồ sơ',
-                onPressed: () => context.go('/me/edit'),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const VisitedProvincesCard(),
-          const SizedBox(height: 20),
-          Card(
-            margin: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
-            child: Column(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+              boxShadow: AppColors.cardShadows,
+            ),
+            padding: const EdgeInsets.all(16),
+            child: Row(
               children: [
-                ListTile(
-                  leading: const Icon(Icons.lock_outline),
-                  title: Text(me.hasPassword ? 'Đổi mật khẩu' : 'Đặt mật khẩu'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.go('/me/password'),
+                Container(
+                  padding: const EdgeInsets.all(2.5),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: AppColors.brandGradient,
+                  ),
+                  child: CircleAvatar(
+                    radius: 34,
+                    backgroundColor: AppColors.surface,
+                    child: UserAvatar(name: me.displayName, url: me.avatarUrl, radius: 32),
+                  ),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.privacy_tip_outlined),
-                  title: const Text('Chính sách quyền riêng tư'),
-                  trailing: const Icon(Icons.open_in_new),
-                  onTap: () =>
-                      ref.read(linkOpenerProvider).open(Uri.parse('$publicWebUrl/privacy')),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        me.displayName,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        me.email,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.logout),
-                  title: const Text('Đăng xuất'),
-                  onTap: () => _logout(context, ref),
+                IconButton.filledTonal(
+                  key: const Key('me.edit'),
+                  tooltip: 'Sửa hồ sơ',
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.surface,
+                    foregroundColor: AppColors.blue,
+                    side: const BorderSide(color: AppColors.border),
+                  ),
+                  onPressed: () => context.go('/me/edit'),
+                  icon: const Icon(Icons.edit_outlined),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          Card(
-            margin: EdgeInsets.zero,
+          const SizedBox(height: 16),
+          const VisitedProvincesCard(),
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+              boxShadow: AppColors.cardShadows,
+            ),
             clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: Icon(Icons.delete_forever_outlined, color: theme.colorScheme.error),
-              title: Text('Xoá tài khoản', style: TextStyle(color: theme.colorScheme.error)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/me/delete'),
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const _SettingsIcon(icon: Icons.lock_outline),
+                    title: Text(
+                      me.hasPassword ? 'Đổi mật khẩu' : 'Đặt mật khẩu',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
+                    onTap: () => context.go('/me/password'),
+                  ),
+                  const Divider(height: 1, indent: 68),
+                  ListTile(
+                    leading: const _SettingsIcon(icon: Icons.privacy_tip_outlined),
+                    title: const Text(
+                      'Chính sách quyền riêng tư',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    trailing: const Icon(Icons.open_in_new, size: 18, color: AppColors.textMuted),
+                    onTap: () =>
+                        ref.read(linkOpenerProvider).open(Uri.parse('$publicWebUrl/privacy')),
+                  ),
+                  const Divider(height: 1, indent: 68),
+                  ListTile(
+                    leading: const _SettingsIcon(icon: Icons.logout),
+                    title: const Text('Đăng xuất', style: TextStyle(fontWeight: FontWeight.w600)),
+                    onTap: () => _logout(context, ref),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.dangerBorder),
+              boxShadow: AppColors.cardShadows,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: _SettingsIcon(
+                  icon: Icons.delete_forever_outlined,
+                  color: theme.colorScheme.error,
+                  background: AppColors.dangerBg,
+                ),
+                title: Text(
+                  'Xoá tài khoản',
+                  style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
+                ),
+                trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
+                onTap: () => context.go('/me/delete'),
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SettingsIcon extends StatelessWidget {
+  const _SettingsIcon({
+    required this.icon,
+    this.color = AppColors.blue,
+    this.background = AppColors.surfaceSoft,
+  });
+
+  final IconData icon;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(10)),
+      child: Icon(icon, size: 18, color: color),
     );
   }
 }

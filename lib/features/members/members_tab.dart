@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
 import '../itinerary/trip_detail_controller.dart';
@@ -121,64 +122,143 @@ class MembersTab extends ConsumerWidget {
       AsyncData(value: final list) => ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
-          if (role.canEdit && online)
-            FilledButton.icon(
-              key: const Key('members.invite'),
-              onPressed: () => showInviteSheet(
-                context,
-                tripId: _tripId,
-                tripName: detail.trip.name,
-                myRole: role,
+          if (role.canEdit && online) ...[
+            Container(
+              decoration: BoxDecoration(
+                gradient: AppColors.brandGradient,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: AppColors.primaryGlow,
               ),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Mời bạn bè'),
-            ),
-          const SizedBox(height: 8),
-          for (final member in list)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: UserAvatar(name: member.displayName, url: member.avatarUrl),
-              title: Text(
-                member.userId == myId ? '${member.displayName} (bạn)' : member.displayName,
-              ),
-              subtitle: Text('Tham gia ${formatDate(member.joinedAt.toLocal())}'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  RoleBadge(member.role),
-                  if (role.isOwner && online && member.userId != myId)
-                    PopupMenuButton<_Action>(
-                      key: Key('member.menu.${member.userId}'),
-                      onSelected: (action) => _onAction(context, ref, member, action),
-                      itemBuilder: (context) => [
-                        if (member.role != TripRole.editor)
-                          const PopupMenuItem(
-                            value: _Action.makeEditor,
-                            child: Text('Đặt quyền Chỉnh sửa'),
-                          ),
-                        if (member.role != TripRole.viewer)
-                          const PopupMenuItem(
-                            value: _Action.makeViewer,
-                            child: Text('Đặt quyền Chỉ xem'),
-                          ),
-                        const PopupMenuItem(
-                          value: _Action.transfer,
-                          child: Text('Chuyển quyền chủ'),
-                        ),
-                        const PopupMenuItem(
-                          value: _Action.remove,
-                          child: Text('Xoá khỏi chuyến đi'),
-                        ),
-                      ],
+                  const Text(
+                    'Mời bạn bè cùng lên lịch',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Chia sẻ mã phòng hoặc liên kết tham gia nhanh.',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 13),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      key: const Key('members.invite'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.surface,
+                        foregroundColor: AppColors.blue,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => showInviteSheet(
+                        context,
+                        tripId: _tripId,
+                        tripName: detail.trip.name,
+                        myRole: role,
+                      ),
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: const Text(
+                        'Mời bạn bè',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
+            const SizedBox(height: 18),
+          ],
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              'Thành viên (${list.length})',
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+              boxShadow: AppColors.cardShadows,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                children: [
+                  for (var i = 0; i < list.length; i++) ...[
+                    if (i > 0) const Divider(height: 1, indent: 68),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      leading: UserAvatar(name: list[i].displayName, url: list[i].avatarUrl),
+                      title: Text(
+                        list[i].userId == myId
+                            ? '${list[i].displayName} (bạn)'
+                            : list[i].displayName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Tham gia ${formatDate(list[i].joinedAt.toLocal())}',
+                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          RoleBadge(list[i].role),
+                          if (role.isOwner && online && list[i].userId != myId)
+                            PopupMenuButton<_Action>(
+                              key: Key('member.menu.${list[i].userId}'),
+                              onSelected: (action) => _onAction(context, ref, list[i], action),
+                              itemBuilder: (context) => [
+                                if (list[i].role != TripRole.editor)
+                                  const PopupMenuItem(
+                                    value: _Action.makeEditor,
+                                    child: Text('Đặt quyền Chỉnh sửa'),
+                                  ),
+                                if (list[i].role != TripRole.viewer)
+                                  const PopupMenuItem(
+                                    value: _Action.makeViewer,
+                                    child: Text('Đặt quyền Chỉ xem'),
+                                  ),
+                                const PopupMenuItem(
+                                  value: _Action.transfer,
+                                  child: Text('Chuyển quyền chủ'),
+                                ),
+                                const PopupMenuItem(
+                                  value: _Action.remove,
+                                  child: Text('Xoá khỏi chuyến đi'),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
           if (role.isOwner && online) _ActiveInvites(tripId: _tripId),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           if (online && !role.isOwner)
             OutlinedButton.icon(
               key: const Key('members.leave'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+                side: const BorderSide(color: AppColors.dangerBorder),
+                backgroundColor: AppColors.dangerBg,
+              ),
               onPressed: () => _leave(context, ref),
               icon: const Icon(Icons.logout),
               label: const Text('Rời chuyến đi'),
@@ -186,7 +266,7 @@ class MembersTab extends ConsumerWidget {
           if (role.isOwner)
             Text(
               'Muốn rời chuyến đi? Hãy chuyển quyền chủ cho một thành viên khác trước.',
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
               textAlign: TextAlign.center,
             ),
         ],
@@ -212,33 +292,79 @@ class _ActiveInvites extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 16),
-        Text('Lời mời đang hiệu lực', style: Theme.of(context).textTheme.titleSmall),
-        for (final invite in invites)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.vpn_key_outlined),
-            title: Text(invite.roomCode),
-            subtitle: Text(
-              '${invite.role.label} · hết hạn ${formatDate(invite.expiresAt)} · '
-              '${invite.useCount} lượt dùng',
-            ),
-            trailing: IconButton(
-              key: Key('invite.revoke.${invite.id}'),
-              tooltip: 'Thu hồi',
-              icon: const Icon(Icons.block),
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                try {
-                  await ref.read(membersRepositoryProvider).revokeInvite(tripId, invite.id);
-                  ref.invalidate(invitesProvider(tripId));
-                  messenger.showSnackBar(const SnackBar(content: Text('Đã thu hồi lời mời')));
-                } on ApiError catch (e) {
-                  messenger.showSnackBar(SnackBar(content: Text(e.message)));
-                }
-              },
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(
+            'Lời mời đang hiệu lực',
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.border),
+            boxShadow: AppColors.cardShadows,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              children: [
+                for (var i = 0; i < invites.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        invites[i].roomCode,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.5,
+                          color: AppColors.blue,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      invites[i].role.label,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      'Hết hạn ${formatDate(invites[i].expiresAt)} · ${invites[i].useCount} lượt dùng',
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                    ),
+                    trailing: IconButton(
+                      key: Key('invite.revoke.${invites[i].id}'),
+                      tooltip: 'Thu hồi',
+                      icon: Icon(Icons.block, color: Theme.of(context).colorScheme.error),
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        try {
+                          await ref
+                              .read(membersRepositoryProvider)
+                              .revokeInvite(tripId, invites[i].id);
+                          ref.invalidate(invitesProvider(tripId));
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text('Đã thu hồi lời mời')),
+                          );
+                        } on ApiError catch (e) {
+                          messenger.showSnackBar(SnackBar(content: Text(e.message)));
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
+        ),
       ],
     );
   }

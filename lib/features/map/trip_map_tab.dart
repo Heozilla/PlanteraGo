@@ -3,6 +3,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/theme/app_colors.dart';
 import '../itinerary/item_form_sheet.dart';
 import '../itinerary/item_tile.dart';
 import '../itinerary/trip_detail_controller.dart';
@@ -88,8 +89,12 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
 
     return Column(
       children: [
-        SizedBox(
-          height: 52,
+        Container(
+          height: 54,
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(bottom: BorderSide(color: AppColors.border)),
+          ),
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -100,6 +105,7 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                   key: const Key('map.day.all'),
                   label: const Text('Tất cả'),
                   selected: dayIndex == null,
+                  showCheckmark: false,
                   onSelected: (_) => setState(() => _dayIndex = null),
                 ),
               ),
@@ -110,6 +116,7 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                     key: Key('map.day.$i'),
                     label: Text('Ngày ${i + 1}'),
                     selected: dayIndex == i,
+                    showCheckmark: false,
                     onSelected: (_) => setState(() {
                       _dayIndex = i;
                       _focus = null;
@@ -140,15 +147,20 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                   // Leave room for the "Vị trí của tôi" button on the right.
                   right: 68,
                   top: 12,
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        detail.canEdit
-                            ? 'Chưa có địa điểm nào. Nhấn giữ trên bản đồ hoặc thêm địa điểm '
-                                  'vào mục lịch trình.'
-                            : 'Chưa có địa điểm nào trong lịch trình.',
-                      ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: AppColors.cardShadows,
+                    ),
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      detail.canEdit
+                          ? 'Chưa có địa điểm nào. Nhấn giữ trên bản đồ hoặc thêm địa điểm '
+                                'vào mục lịch trình.'
+                          : 'Chưa có địa điểm nào trong lịch trình.',
+                      style: const TextStyle(color: AppColors.textSecondary, height: 1.4),
                     ),
                   ),
                 ),
@@ -157,45 +169,59 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                   left: 12,
                   right: 12,
                   bottom: 12,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SegmentedButton<TravelMode>(
-                        style: SegmentedButton.styleFrom(
-                          backgroundColor: Theme.of(context).colorScheme.surface,
-                        ),
-                        segments: [
-                          for (final m in TravelMode.values)
-                            ButtonSegment(
-                              value: m,
-                              label: Text(m.label, key: Key('map.mode.${m.name}')),
-                            ),
-                        ],
-                        selected: {mode},
-                        onSelectionChanged: (s) =>
-                            ref.read(travelModeProvider.notifier).select(s.first),
-                      ),
-                      const SizedBox(height: 8),
-                      switch (route) {
-                        AsyncData(:final value) => RouteSummaryCard(route: value, mode: mode),
-                        AsyncError(:final error) => Card(
-                          margin: EdgeInsets.zero,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: AppColors.cardShadows,
+                    ),
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        switch (route) {
+                          AsyncData(:final value) => RouteSummaryCard(route: value, mode: mode),
+                          AsyncError(:final error) => Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                             child: Text(
                               error is ApiError ? error.message : 'Không tính được tuyến đường',
+                              style: TextStyle(color: Theme.of(context).colorScheme.error),
                             ),
                           ),
-                        ),
-                        _ => const Card(
-                          margin: EdgeInsets.zero,
-                          child: Padding(
-                            padding: EdgeInsets.all(12),
-                            child: Text('Đang tính tuyến đường…'),
+                          _ => const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                            child: Text(
+                              'Đang tính tuyến đường…',
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
                           ),
+                        },
+                        const SizedBox(height: 8),
+                        SegmentedButton<TravelMode>(
+                          style: SegmentedButton.styleFrom(
+                            backgroundColor: AppColors.canvas,
+                            selectedBackgroundColor: AppColors.blue,
+                            selectedForegroundColor: Colors.white,
+                            foregroundColor: AppColors.textSecondary,
+                            side: const BorderSide(color: AppColors.border),
+                          ),
+                          showSelectedIcon: false,
+                          segments: [
+                            for (final m in TravelMode.values)
+                              ButtonSegment(
+                                value: m,
+                                icon: Icon(modeIcon(m), size: 16),
+                                label: Text(m.label, key: Key('map.mode.${m.name}')),
+                              ),
+                          ],
+                          selected: {mode},
+                          onSelectionChanged: (s) =>
+                              ref.read(travelModeProvider.notifier).select(s.first),
                         ),
-                      },
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               Positioned(
@@ -205,6 +231,10 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                   key: const Key('map.myLocation'),
                   heroTag: 'map.myLocation',
                   tooltip: 'Vị trí của tôi',
+                  backgroundColor: AppColors.surface,
+                  foregroundColor: AppColors.blue,
+                  elevation: 4,
+                  shape: const CircleBorder(),
                   onPressed: _locateMe,
                   child: const Icon(Icons.my_location),
                 ),
@@ -213,17 +243,46 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
           ),
         ),
         if (day != null && markers.isNotEmpty)
-          SizedBox(
-            height: 40,
+          Container(
+            height: 48,
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               children: [
                 for (final m in markers)
                   Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Center(
-                      child: Text('${m.label}. ${m.item.title}', key: Key('map.label.${m.label}')),
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.canvas,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(color: m.color, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${m.label}. ${m.item.title}',
+                            key: Key('map.label.${m.label}'),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
               ],
@@ -231,7 +290,16 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
           ),
         if (day == null) const SizedBox(height: 4),
         if (day != null)
-          Text(dayLabel(dayIndex!, day), style: Theme.of(context).textTheme.labelSmall),
+          Container(
+            width: double.infinity,
+            color: AppColors.surface,
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              dayLabel(dayIndex!, day),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppColors.textMuted),
+            ),
+          ),
       ],
     );
   }

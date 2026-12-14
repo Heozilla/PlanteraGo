@@ -9,7 +9,7 @@ import 'models.dart';
 
 /// Cover photo, or the brand gradient when the trip has none.
 class TripCover extends StatelessWidget {
-  const TripCover({super.key, required this.url, this.height = 120, this.child});
+  const TripCover({super.key, required this.url, this.height = 148, this.child});
 
   final String? url;
   final double height;
@@ -28,12 +28,45 @@ class TripCover extends StatelessWidget {
             DecoratedBox(
               key: const Key('trip.defaultCover'),
               decoration: const BoxDecoration(gradient: AppColors.brandGradient),
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Icon(Icons.luggage, size: 40, color: Colors.white.withValues(alpha: 0.5)),
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned(
+                    top: -24,
+                    right: -24,
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -36,
+                    left: -20,
+                    child: Container(
+                      width: 128,
+                      height: 128,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomRight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Icon(
+                        Icons.luggage,
+                        size: 40,
+                        color: Colors.white.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             )
           else
@@ -43,6 +76,16 @@ class TripCover extends StatelessWidget {
               errorWidget: (context, url, error) =>
                   const DecoratedBox(decoration: BoxDecoration(gradient: AppColors.brandGradient)),
             ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Color(0x550F172A)],
+                stops: [0.45, 1.0],
+              ),
+            ),
+          ),
           ?child,
         ],
       ),
@@ -52,24 +95,50 @@ class TripCover extends StatelessWidget {
 
 /// Small coloured label with the user's role in a trip.
 class RoleBadge extends StatelessWidget {
-  const RoleBadge(this.role, {super.key});
+  const RoleBadge(this.role, {super.key, this.frosted = false});
 
   final TripRole role;
+  final bool frosted;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (background, foreground) = switch (role) {
-      TripRole.owner => (scheme.primary, scheme.onPrimary),
-      TripRole.editor => (scheme.secondaryContainer, scheme.onSecondaryContainer),
-      TripRole.viewer => (scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
-    };
+    final (background, foreground, borderColor) = frosted
+        ? switch (role) {
+            TripRole.owner => (
+              AppColors.blue.withValues(alpha: 0.92),
+              Colors.white,
+              Colors.white.withValues(alpha: 0.35),
+            ),
+            TripRole.editor => (
+              const Color(0xEBFFFFFF),
+              AppColors.blue,
+              Colors.white.withValues(alpha: 0.65),
+            ),
+            TripRole.viewer => (
+              const Color(0xD90F172A),
+              Colors.white,
+              Colors.white.withValues(alpha: 0.25),
+            ),
+          }
+        : switch (role) {
+            TripRole.owner => (AppColors.blue, Colors.white, Colors.transparent),
+            TripRole.editor => (AppColors.surfaceSoft, AppColors.blue, Colors.transparent),
+            TripRole.viewer => (
+              const Color(0xFFF1F5F9),
+              AppColors.textSecondary,
+              Colors.transparent,
+            ),
+          };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+        border: frosted ? Border.all(color: borderColor) : null,
+      ),
       child: Text(
         role.label,
-        style: TextStyle(color: foreground, fontSize: 12, fontWeight: FontWeight.w600),
+        style: TextStyle(color: foreground, fontSize: 12, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -77,7 +146,7 @@ class RoleBadge extends StatelessWidget {
 
 /// Overlapping member photos with "+N" for the rest.
 class AvatarStack extends StatelessWidget {
-  const AvatarStack({super.key, required this.avatars, required this.total, this.size = 26});
+  const AvatarStack({super.key, required this.avatars, required this.total, this.size = 28});
 
   final List<MemberAvatar> avatars;
   final int total;
@@ -99,7 +168,7 @@ class AvatarStack extends StatelessWidget {
               left: i * step,
               child: CircleAvatar(
                 radius: size / 2,
-                backgroundColor: Theme.of(context).colorScheme.surface,
+                backgroundColor: AppColors.surface,
                 child: UserAvatar(
                   name: shown[i].displayName,
                   url: shown[i].avatarUrl,
@@ -111,7 +180,11 @@ class AvatarStack extends StatelessWidget {
             Positioned(
               left: shown.length * step + 4,
               top: size / 2 - 9,
-              child: Text('+$extra', style: Theme.of(context).textTheme.labelMedium),
+              child: Text(
+                '+$extra',
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: AppColors.textSecondary, fontWeight: FontWeight.w700),
+              ),
             ),
         ],
       ),
@@ -129,70 +202,121 @@ class TripCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final province = kProvinceByCode[trip.provinceCode]?.shortName ?? trip.provinceCode;
-    return Card(
-      margin: EdgeInsets.zero,
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppColors.cardShadows,
+      ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TripCover(url: trip.coverUrl),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          trip.name,
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      RoleBadge(trip.myRole),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    children: [
-                      _Meta(icon: Icons.event, text: formatDateRange(trip.startDate, trip.endDate)),
-                      _Meta(icon: Icons.place_outlined, text: province),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  AvatarStack(avatars: trip.memberAvatars, total: trip.memberCount),
-                ],
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TripCover(
+                url: trip.coverUrl,
+                child: Stack(
+                  children: [
+                    Positioned(top: 12, right: 12, child: RoleBadge(trip.myRole, frosted: true)),
+                  ],
+                ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      trip.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _MetaPill(
+                          icon: Icons.event_outlined,
+                          text: formatDateRange(trip.startDate, trip.endDate),
+                        ),
+                        _MetaPill(icon: Icons.place_outlined, text: province),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AvatarStack(avatars: trip.memberAvatars, total: trip.memberCount),
+                        ),
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: const BoxDecoration(
+                            color: AppColors.surfaceSoft,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 16,
+                            color: AppColors.blue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _Meta extends StatelessWidget {
-  const _Meta({required this.icon, required this.text});
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.icon, required this.text});
 
   final IconData icon;
   final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
-        const SizedBox(width: 4),
-        Flexible(child: Text(text, overflow: TextOverflow.ellipsis)),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.canvas,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.blue),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

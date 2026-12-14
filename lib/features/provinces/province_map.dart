@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,8 +53,8 @@ class ProvinceMap extends StatelessWidget {
                 layout: layout,
                 visited: visited,
                 visitedColor: AppColors.blue,
-                otherColor: scheme.surfaceContainerHighest,
-                borderColor: scheme.surface,
+                otherColor: AppColors.mapUnvisited,
+                borderColor: Colors.white,
                 labelColor: scheme.onSurfaceVariant,
               ),
             ),
@@ -118,7 +120,11 @@ class _ProvincePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      text.paint(canvas, center + Offset(-text.width / 2, radius + 2));
+      // Keep the label inside the canvas: Trường Sa sits near the right edge.
+      final left = (center.dx - text.width / 2)
+          .clamp(0.0, math.max(0.0, size.width - text.width))
+          .toDouble();
+      text.paint(canvas, Offset(left, center.dy + radius + 2));
     }
   }
 

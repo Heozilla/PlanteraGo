@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
+import '../../core/theme/app_colors.dart';
 import 'models.dart';
 
 String formatVnd(int amount) {
@@ -31,7 +32,6 @@ class ItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final time = item.endTime == null ? '${item.startTime}' : '${item.startTime}\n${item.endTime}';
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -40,92 +40,162 @@ class ItemTile extends StatelessWidget {
             width: 48,
             child: Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: Text(
-                time,
+              child: Text.rich(
+                TextSpan(
+                  text: '${item.startTime}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                  children: [
+                    if (item.endTime != null)
+                      TextSpan(
+                        text: '\n${item.endTime}',
+                        style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textMuted),
+                      ),
+                  ],
+                ),
                 textAlign: TextAlign.right,
-                style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
           ),
           SizedBox(
-            width: 36,
+            width: 38,
             child: Column(
               children: [
                 const SizedBox(height: 10),
-                CircleAvatar(
-                  radius: 13,
-                  backgroundColor: item.kind.color,
-                  child: Icon(item.kind.icon, size: 15, color: Colors.white),
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: item.kind.color.withValues(alpha: 0.14),
+                  ),
+                  child: CircleAvatar(
+                    radius: 12,
+                    backgroundColor: item.kind.color,
+                    child: Icon(item.kind.icon, size: 14, color: Colors.white),
+                  ),
                 ),
-                if (!isLast)
-                  Expanded(child: Container(width: 2, color: theme.colorScheme.outlineVariant)),
+                if (!isLast) Expanded(child: Container(width: 2, color: AppColors.border)),
               ],
             ),
           ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Card(
-                margin: EdgeInsets.zero,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: AppColors.cardShadows,
+                ),
                 clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: Key('item.${item.id}'),
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: Text(item.title, style: theme.textTheme.titleSmall)),
-                            if (overlaps)
-                              Tooltip(
-                                message: 'Trùng giờ với mục khác',
-                                child: Icon(
-                                  Icons.warning_amber_rounded,
-                                  key: Key('item.overlap.${item.id}'),
-                                  size: 18,
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (item.place != null) ...[
-                          const SizedBox(height: 4),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('item.${item.id}'),
+                    onTap: onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.place_outlined,
-                                size: 14,
-                                color: theme.colorScheme.primary,
-                              ),
-                              const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
-                                  item.place!.name,
-                                  style: theme.textTheme.bodySmall,
-                                  overflow: TextOverflow.ellipsis,
+                                  item.title,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
+                              if (overlaps)
+                                Tooltip(
+                                  message: 'Trùng giờ với mục khác',
+                                  child: Icon(
+                                    Icons.warning_amber_rounded,
+                                    key: Key('item.overlap.${item.id}'),
+                                    size: 18,
+                                    color: theme.colorScheme.error,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (item.place != null) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                const Icon(Icons.place_outlined, size: 14, color: AppColors.blue),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    item.place!.name,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (item.note != null && item.note!.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              item.note!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppColors.textMuted,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: item.kind.color.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  item.kind.label,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: item.kind.color,
+                                  ),
+                                ),
+                              ),
+                              if (item.estCostVnd != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.canvas,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Text(
+                                    formatVnd(item.estCostVnd!),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ],
-                        if (item.note != null && item.note!.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            item.note!,
-                            style: theme.textTheme.bodySmall,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                        if (item.estCostVnd != null) ...[
-                          const SizedBox(height: 4),
-                          Text(formatVnd(item.estCostVnd!), style: theme.textTheme.labelSmall),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
