@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart' hide Visibility;
@@ -59,13 +61,23 @@ class _VietmapViewState extends State<VietmapView> {
   void didUpdateWidget(VietmapView old) {
     super.didUpdateWidget(old);
     if (!_styleReady) return;
-    _drawAnnotations();
+    // The trip screen rebuilds often (polling, route updates): redraw only what changed, since
+    // clearing and re-adding every annotation on each rebuild keeps the map from rendering.
+    if (_annotationsKey(old.data) != _annotationsKey(widget.data)) _drawAnnotations();
     List<LatLng> positions(MapViewData d) => d.markers.map((m) => m.position).toList();
     if (old.data.focus != widget.data.focus ||
         positions(old.data).toString() != positions(widget.data).toString()) {
       _moveCamera();
     }
   }
+
+  static String _annotationsKey(MapViewData d) => [
+    for (final m in d.markers) '${m.item.id}:${m.label}:${m.position}:${m.color.toARGB32()}',
+    '|',
+    for (final p in d.pins) '$p',
+    '|',
+    for (final r in d.route) '$r',
+  ].join(',');
 
   void _onCircleTapped(Circle circle) {
     final itemId = circle.data?['itemId'];
@@ -111,7 +123,13 @@ class _VietmapViewState extends State<VietmapView> {
         {'itemId': m.item.id},
       );
       await controller.addSymbol(
-        SymbolOptions(geometry: m.position, textField: m.label, textSize: 13, textColor: '#FFFFFF'),
+        SymbolOptions(
+          geometry: m.position,
+          textField: m.label,
+          fontNames: mapLabelFont,
+          textSize: 13,
+          textColor: '#FFFFFF',
+        ),
       );
     }
   }
@@ -160,6 +178,8 @@ class _VietmapViewState extends State<VietmapView> {
     final data = widget.data;
     return MapLibreMap(
       styleString: mapStyleUrl,
+      // The map takes every drag on it, so panning does not swipe the tabs (or close a sheet).
+      gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
       initialCameraPosition: const CameraPosition(target: vietnamCenter, zoom: 5),
       myLocationEnabled: data.myLocationEnabled,
       compassEnabled: false,
