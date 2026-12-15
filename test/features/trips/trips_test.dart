@@ -158,14 +158,20 @@ void main() {
     expect(h.location, '/trips/a');
   });
 
-  test('form_rejects_end_before_start_and_over_30_days', () {
+  test('form_rejects_end_before_start_past_start_and_over_365_days', () {
     final start = DateTime(2027, 1, 1);
     expect(
       validateTripDates(start, DateTime(2026, 12, 31)),
       'Ngày kết thúc không được trước ngày bắt đầu',
     );
-    expect(validateTripDates(start, DateTime(2027, 1, 31)), 'Chuyến đi dài tối đa 30 ngày');
-    expect(validateTripDates(start, DateTime(2027, 1, 30)), isNull);
+    expect(validateTripDates(start, DateTime(2027, 1, 31)), isNull);
+    expect(validateTripDates(start, DateTime(2028, 1, 1)), 'Chuyến đi dài tối đa 365 ngày');
+    expect(validateTripDates(start, DateTime(2027, 12, 31)), isNull);
+    expect(
+      validateTripDates(start, DateTime(2027, 1, 2), earliest: DateTime(2027, 1, 2)),
+      'Ngày đi không được ở trong quá khứ',
+    );
+    expect(validateTripDates(start, DateTime(2027, 1, 2), earliest: start), isNull);
     expect(validateTripDates(null, null), 'Vui lòng chọn ngày đi và ngày về');
   });
 

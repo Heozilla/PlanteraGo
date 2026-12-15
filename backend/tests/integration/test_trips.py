@@ -102,7 +102,7 @@ async def test_create_trip_cover_must_belong_to_caller(
         ({"name": "x" * 81}, 422, "validation_error"),
         ({"name": "   "}, 422, "validation_error"),
         ({"start_date": "2027-01-05", "end_date": "2027-01-04"}, 422, "validation_error"),
-        ({"start_date": "2027-01-01", "end_date": "2027-01-31"}, 422, "validation_error"),
+        ({"start_date": "2027-01-01", "end_date": "2028-01-01"}, 422, "validation_error"),
         ({"province_code": "99"}, 404, "province_not_found"),
     ],
 )
