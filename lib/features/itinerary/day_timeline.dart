@@ -106,6 +106,7 @@ class _DayTimelineState extends State<DayTimeline> with TickerProviderStateMixin
                     day: day,
                     offline: widget.detail.offline,
                     items: widget.detail.itemsOn(day),
+                    tripCost: totalCost(widget.detail.items.values),
                     canEdit: widget.detail.canEdit,
                     onItemTap: widget.onItemTap,
                   ),
@@ -124,6 +125,7 @@ class _DayList extends ConsumerWidget {
     required this.day,
     required this.offline,
     required this.items,
+    required this.tripCost,
     required this.canEdit,
     required this.onItemTap,
   });
@@ -132,6 +134,7 @@ class _DayList extends ConsumerWidget {
   final DateTime day;
   final bool offline;
   final List<Item> items;
+  final int? tripCost;
   final bool canEdit;
   final void Function(Item item) onItemTap;
 
@@ -169,19 +172,75 @@ class _DayList extends ConsumerWidget {
         ],
       );
     }
+    final dayCost = totalCost(items);
+    final header = dayCost != null || tripCost != null ? 1 : 0;
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(8, 12, 16, 96),
-      itemCount: items.length,
-      itemBuilder: (context, i) => Column(
+      itemCount: items.length + header,
+      itemBuilder: (context, index) {
+        if (index < header) return CostSummary(day: dayCost, trip: tripCost);
+        final i = index - header;
+        return Column(
+          children: [
+            ItemTile(
+              item: items[i],
+              overlaps: items.any((other) => other.overlaps(items[i])),
+              isLast: i == items.length - 1,
+              onTap: () => onItemTap(items[i]),
+            ),
+            if (legs[items[i].id] case final leg?) LegRow(leg: leg, mode: mode),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// "Dự kiến · Ngày này 350.000 đ · Cả chuyến 1.200.000 đ" above a day's items.
+class CostSummary extends StatelessWidget {
+  const CostSummary({super.key, required this.day, required this.trip});
+
+  final int? day;
+  final int? trip;
+
+  @override
+  Widget build(BuildContext context) {
+    const label = TextStyle(fontSize: 12, color: AppColors.textSecondary);
+    const value = TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+      color: AppColors.textPrimary,
+    );
+    return Container(
+      key: const Key('cost.summary'),
+      margin: const EdgeInsets.fromLTRB(8, 0, 0, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
         children: [
-          ItemTile(
-            item: items[i],
-            overlaps: items.any((other) => other.overlaps(items[i])),
-            isLast: i == items.length - 1,
-            onTap: () => onItemTap(items[i]),
+          const Icon(Icons.payments_outlined, size: 20, color: AppColors.blue),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Chi phí dự kiến ngày này', style: label),
+                Text(formatVnd(day ?? 0), key: const Key('cost.day'), style: value),
+              ],
+            ),
           ),
-          if (legs[items[i].id] case final leg?) LegRow(leg: leg, mode: mode),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text('Cả chuyến', style: label),
+              Text(formatVnd(trip ?? 0), key: const Key('cost.trip'), style: value),
+            ],
+          ),
         ],
       ),
     );

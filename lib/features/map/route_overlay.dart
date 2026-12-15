@@ -31,7 +31,9 @@ class RouteSummaryCard extends StatelessWidget {
           const SizedBox(width: 10),
           Flexible(
             child: Text(
-              '${formatDistance(route.distanceM)} · ${formatDuration(route.durationS)}',
+              '${formatDistance(route.distanceM)} · ${formatDuration(route.durationS)}'
+              // VIETMAP has no walking profile: the motorbike route at walking speed.
+              '${mode == TravelMode.walk ? ' (ước tính)' : ''}',
               key: const Key('route.summary'),
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(

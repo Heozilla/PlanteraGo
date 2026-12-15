@@ -86,7 +86,11 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     _destination = trip.destination;
   }
 
+  /// Closing a picker would otherwise hand focus back to the name field and pop the keyboard.
+  void _dropFocus() => FocusManager.instance.primaryFocus?.unfocus();
+
   Future<void> _pickDestination() async {
+    _dropFocus();
     final place = await showPlaceSearchSheet(context);
     if (place != null && mounted) setState(() => _destination = place);
   }
@@ -101,6 +105,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
   }
 
   Future<void> _pickDates() async {
+    _dropFocus();
     final today = ref.read(todayProvider);
     final range = await showDateRangePicker(
       context: context,
@@ -116,11 +121,13 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
   }
 
   Future<void> _pickProvince() async {
+    _dropFocus();
     final code = await showProvincePicker(context, selected: _provinceCode);
     if (code != null) setState(() => _provinceCode = code);
   }
 
   Future<void> _pickCover() async {
+    _dropFocus();
     final file = await pickPhoto();
     if (file == null || !mounted) return;
     setState(() {
