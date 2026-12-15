@@ -12,6 +12,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 
 import '../map/trip_map_tab.dart';
 import '../members/members_tab.dart';
+import '../packing/packing_tab.dart';
 import 'changes_poller.dart';
 import 'day_timeline.dart';
 import 'item_form_sheet.dart';
@@ -128,7 +129,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   Widget _loaded(TripDetail detail) {
     _dayIndex ??= _initialDay(detail);
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Builder(builder: (context) => _scaffold(context, detail)),
     );
   }
@@ -202,6 +203,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
               tabs: const [
                 Tab(height: 36, text: 'Lịch trình'),
                 Tab(height: 36, text: 'Bản đồ'),
+                Tab(height: 36, text: 'Đồ mang'),
                 Tab(height: 36, text: 'Thành viên'),
               ],
             ),
@@ -259,6 +261,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                   onRefresh: _poller.pollNow,
                 ),
                 TripMapTab(detail: detail),
+                PackingTab(detail: detail),
                 MembersTab(detail: detail),
               ],
             ),

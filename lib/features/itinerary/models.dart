@@ -189,3 +189,24 @@ class ChangesPayload {
     membersChanged: json['members_changed'] as bool,
   );
 }
+
+/// Where a new item on a day most likely starts: when the day's last item ends (or an hour
+/// after it starts), 08:00 on an empty day; never later than 23:00.
+ClockTime suggestedStart(List<Item> dayItems) {
+  if (dayItems.isEmpty) return ClockTime.hm(8, 0);
+  var latest = 0;
+  for (final item in dayItems) {
+    final end = item.endTime?.minutes ?? item.startTime.minutes + 60;
+    if (end > latest) latest = end;
+  }
+  return ClockTime(latest > 23 * 60 ? 23 * 60 : latest);
+}
+
+/// Sum of the estimated costs of [items], or null when none has a cost.
+int? totalCost(Iterable<Item> items) {
+  int? sum;
+  for (final item in items) {
+    if (item.estCostVnd case final cost?) sum = (sum ?? 0) + cost;
+  }
+  return sum;
+}

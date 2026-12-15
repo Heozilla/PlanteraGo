@@ -106,6 +106,7 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
   late DateTime _day;
   ClockTime _start = ClockTime.hm(8, 0);
   ClockTime? _end;
+  bool _timeTouched = false;
   ItemKind _kind = ItemKind.sightseeing;
   Place? _place;
 
@@ -119,7 +120,17 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
     super.initState();
     _day = widget.day;
     _place = widget.place;
-    if (widget.item != null) _fill(widget.item!);
+    if (widget.item != null) {
+      _fill(widget.item!);
+    } else {
+      _start = _suggestFor(_day);
+    }
+  }
+
+  /// A new item starts after the day's last item (see [suggestedStart]).
+  ClockTime _suggestFor(DateTime day) {
+    final detail = ref.read(tripDetailProvider(widget.tripId)).value;
+    return suggestedStart(detail?.itemsOn(day) ?? const []);
   }
 
   @override
@@ -156,6 +167,7 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
 
   /// Used by the time pickers, and by tests.
   void setTimes(ClockTime start, ClockTime? end) => setState(() {
+    _timeTouched = true;
     _start = start;
     _end = end;
   });
@@ -343,7 +355,12 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                       child: Text(dayLabel(i, widget.days[i]), overflow: TextOverflow.ellipsis),
                     ),
                 ],
-                onChanged: _busy ? null : (d) => setState(() => _day = d ?? _day),
+                onChanged: _busy
+                    ? null
+                    : (d) => setState(() {
+                        _day = d ?? _day;
+                        if (_item == null && !_timeTouched) _start = _suggestFor(_day);
+                      }),
               ),
               const SizedBox(height: 12),
               Row(
