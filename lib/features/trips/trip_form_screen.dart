@@ -104,20 +104,43 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     return start != null && start.isBefore(today) ? start : today;
   }
 
+  /// Two compact month calendars (arrows between months, tap the month to jump to a year):
+  /// first the start day, then the end day. Easier for long trips than one long scrolling range.
   Future<void> _pickDates() async {
     _dropFocus();
+    final earliest = _earliest;
     final today = ref.read(todayProvider);
-    final range = await showDateRangePicker(
+    final last = DateTime(today.year + 3, 12, 31);
+    DateTime within(DateTime? value, DateTime first, DateTime lastDay) =>
+        value == null || value.isBefore(first)
+        ? first
+        : value.isAfter(lastDay)
+        ? lastDay
+        : value;
+
+    final start = await showDatePicker(
       context: context,
-      firstDate: _earliest,
-      lastDate: DateTime(today.year + 3, 12, 31),
-      initialDateRange: _start != null && _end != null
-          ? DateTimeRange(start: _start!, end: _end!)
-          : null,
-      helpText: 'Chọn ngày đi và ngày về',
-      saveText: 'Xong',
+      initialDate: within(_start, earliest, last),
+      firstDate: earliest,
+      lastDate: last,
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
+      helpText: 'Chọn ngày đi',
+      cancelText: 'Huỷ',
+      confirmText: 'Tiếp',
     );
-    if (range != null) setDates(range.start, range.end);
+    if (start == null || !mounted) return;
+    final endLast = start.add(const Duration(days: maxTripDays - 1));
+    final end = await showDatePicker(
+      context: context,
+      initialDate: within(_end, start, endLast),
+      firstDate: start,
+      lastDate: endLast,
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
+      helpText: 'Chọn ngày về',
+      cancelText: 'Huỷ',
+      confirmText: 'Xong',
+    );
+    if (end != null) setDates(start, end);
   }
 
   Future<void> _pickProvince() async {
