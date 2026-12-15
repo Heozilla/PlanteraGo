@@ -195,6 +195,8 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 borderRadius: BorderRadius.circular(999),
               ),
               indicatorSize: TabBarIndicatorSize.tab,
+              // Four labels share the pill: the default 16 px padding clips "Thành viên".
+              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
               dividerColor: Colors.transparent,
               labelColor: Colors.white,
               unselectedLabelColor: AppColors.textSecondary,

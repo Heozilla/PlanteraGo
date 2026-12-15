@@ -200,6 +200,31 @@ void main() {
     expect(h.location, '/trips/created');
   });
 
+  testWidgets('dates_picked_in_two_compact_calendars_past_days_disabled', (tester) async {
+    final h = harness(tester, FakeTripsRepository());
+    await h.open('/trips/new');
+
+    await h.tapKey('trip.dates');
+    expect(find.text('Chọn ngày đi'), findsOneWidget);
+    // Today is 10/01/2027: tapping the 9th does nothing, so the start stays the 10th.
+    await tester.tap(find.text('9'));
+    await tester.pumpAndSettle();
+    await h.tapText('Tiếp');
+    expect(find.text('Chọn ngày về'), findsOneWidget);
+    await tester.tap(find.text('15'));
+    await tester.pumpAndSettle();
+    await h.tapText('Xong');
+    expect(find.text('10/01 – 15/01/2027 · 6 ngày'), findsOneWidget);
+
+    // Changing it: the end picker starts from the chosen start day.
+    await h.tapKey('trip.dates');
+    await tester.tap(find.text('12'));
+    await tester.pumpAndSettle();
+    await h.tapText('Tiếp');
+    await h.tapText('Xong');
+    expect(find.text('12/01 – 15/01/2027 · 4 ngày'), findsOneWidget);
+  });
+
   testWidgets('edit_conflict_409_shows_reload_dialog', (tester) async {
     final repo = FakeTripsRepository([tripJson(id: 't1', name: 'Đà Lạt', version: 3)]);
     final current = tripJson(id: 't1', name: 'Đà Lạt mộng mơ', version: 4);
