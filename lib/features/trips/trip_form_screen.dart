@@ -18,12 +18,15 @@ import 'province_picker.dart';
 import 'trip_card.dart';
 import 'trips_repository.dart';
 
-const maxTripDays = 30;
+/// A sanity cap only; the backend checks the same number.
+const maxTripDays = 365;
 const maxTripNameLength = 80;
 
-/// The same rules as the backend: end not before start, at most 30 days.
-String? validateTripDates(DateTime? start, DateTime? end) {
+/// The same rules as the backend (end not before start, at most [maxTripDays] days), plus:
+/// the trip may not start before [earliest] (today for a new trip).
+String? validateTripDates(DateTime? start, DateTime? end, {DateTime? earliest}) {
   if (start == null || end == null) return 'Vui lòng chọn ngày đi và ngày về';
+  if (earliest != null && start.isBefore(earliest)) return 'Ngày đi không được ở trong quá khứ';
   if (end.isBefore(start)) return 'Ngày kết thúc không được trước ngày bắt đầu';
   if (tripDays(start, end) > maxTripDays) return 'Chuyến đi dài tối đa $maxTripDays ngày';
   return null;
@@ -88,11 +91,20 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     if (place != null && mounted) setState(() => _destination = place);
   }
 
+  /// The first day the picker allows: today, or the trip's own start when editing a trip
+  /// that has already begun (so it can still be edited).
+  DateTime get _earliest {
+    final now = ref.read(todayProvider);
+    final today = DateTime(now.year, now.month, now.day);
+    final start = _original?.startDate;
+    return start != null && start.isBefore(today) ? start : today;
+  }
+
   Future<void> _pickDates() async {
     final today = ref.read(todayProvider);
     final range = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(today.year - 3),
+      firstDate: _earliest,
       lastDate: DateTime(today.year + 3, 12, 31),
       initialDateRange: _start != null && _end != null
           ? DateTimeRange(start: _start!, end: _end!)
@@ -142,7 +154,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
 
   Future<void> _save({bool confirmDeleteItems = false}) async {
     setState(() => _submitted = true);
-    final datesError = validateTripDates(_start, _end);
+    final datesError = validateTripDates(_start, _end, earliest: _earliest);
     if (!_form.currentState!.validate() || _provinceCode == null || datesError != null) return;
     if (_busy) return;
     final router = GoRouter.of(context);
@@ -295,7 +307,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
   Widget _scaffold(String title, Trip? trip) {
     final theme = Theme.of(context);
     final province = _provinceCode == null ? null : kProvinceByCode[_provinceCode!];
-    final datesError = _submitted ? validateTripDates(_start, _end) : null;
+    final datesError = _submitted ? validateTripDates(_start, _end, earliest: _earliest) : null;
     final hasCover =
         !_removeCover && (_coverPath != null || (trip?.coverUrl != null && _coverKey == null));
     return Scaffold(

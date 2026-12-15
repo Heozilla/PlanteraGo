@@ -9,7 +9,7 @@ from app.modules.places.schemas import PlaceIn, PlaceOut
 TripName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 ProvinceCode = Annotated[str, StringConstraints(min_length=1, max_length=2)]
 MediaKey = Annotated[str, StringConstraints(max_length=255)]
-MAX_TRIP_DAYS = 30
+MAX_TRIP_DAYS = 365
 
 
 class TripCreate(BaseModel):
