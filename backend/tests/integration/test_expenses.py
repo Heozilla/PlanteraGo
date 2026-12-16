@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -241,3 +242,48 @@ async def test_deleted_creator_keeps_expense_with_placeholder_name(
     assert [(i["title"], i["created_by_name"]) for i in overview["items"]] == [
         ("Thuê xe máy", "Người dùng đã xoá")
     ]
+
+
+async def test_changes_feed_flags_expense_and_packing_updates(
+    client: httpx.AsyncClient, trip: dict, owner: User
+) -> None:
+    async def fetch_changes(since: str) -> dict:
+        res = await client.get(
+            f"{TRIPS}/{trip['id']}/changes",
+            params={"since": since},
+            headers=auth_for(owner),
+        )
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    t0 = (await fetch_changes(datetime.now(UTC).isoformat()))["server_time"]
+    quiet = await fetch_changes(t0)
+    assert quiet["expenses_changed"] is False
+    assert quiet["packing_changed"] is False
+
+    await client.put(url(trip, "/budget"), json={"budget_vnd": 2_000_000}, headers=auth_for(owner))
+    after_budget = await fetch_changes(quiet["server_time"])
+    assert after_budget["expenses_changed"] is True
+    assert after_budget["packing_changed"] is False
+
+    expense = await add_expense(client, trip, owner, title="Ăn tối", amount_vnd=250_000)
+    after_expense = await fetch_changes(after_budget["server_time"])
+    assert after_expense["expenses_changed"] is True
+    assert after_expense["packing_changed"] is False
+
+    await client.delete(url(trip, f"/{expense['id']}"), headers=auth_for(owner))
+    after_delete = await fetch_changes(after_expense["server_time"])
+    assert after_delete["expenses_changed"] is True
+    assert after_delete["packing_changed"] is False
+
+    packing = await client.post(
+        f"{TRIPS}/{trip['id']}/packing", json={"title": "Đèn pin"}, headers=auth_for(owner)
+    )
+    assert packing.status_code == 201
+    after_packing = await fetch_changes(after_delete["server_time"])
+    assert after_packing["packing_changed"] is True
+    assert after_packing["expenses_changed"] is False
+
+    after_idle = await fetch_changes(after_packing["server_time"])
+    assert after_idle["expenses_changed"] is False
+    assert after_idle["packing_changed"] is False

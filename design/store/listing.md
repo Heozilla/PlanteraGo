@@ -27,6 +27,10 @@ TÌM ĐỊA ĐIỂM VÀ XEM BẢN ĐỒ
 • Xem toàn bộ chuyến đi trên bản đồ, lọc theo từng ngày.
 • Ghim một vị trí bất kỳ bằng cách nhấn giữ trên bản đồ.
 
+ĐỒ MANG VÀ QUỸ CHI TIÊU CHUNG
+• Danh sách đồ cần mang dùng chung cho cả nhóm, đánh dấu món đã chuẩn bị.
+• Quỹ chung và ghi chi tiêu của nhóm: đặt mức quỹ dự kiến, ghi các khoản đã chi và xem số dư còn lại.
+
 MỜI BẠN BÈ CÙNG LÊN LỊCH
 • Gửi link mời hoặc mã phòng qua Zalo, Messenger…
 • Chọn quyền cho người được mời: Chỉnh sửa hoặc Chỉ xem.

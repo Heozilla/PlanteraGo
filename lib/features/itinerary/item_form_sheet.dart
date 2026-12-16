@@ -4,6 +4,7 @@ import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/format.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
 import '../places/place_preview.dart';
@@ -149,7 +150,7 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
     _item = item;
     _title.text = item.title;
     _note.text = item.note ?? '';
-    _cost.text = item.estCostVnd?.toString() ?? '';
+    _cost.text = item.estCostVnd == null ? '' : formatVndDigits('${item.estCostVnd}');
     _day = item.day;
     _start = item.startTime;
     _end = item.endTime;
@@ -440,7 +441,7 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                 label: 'Chi phí dự kiến, VND (không bắt buộc)',
                 icon: Icons.payments_outlined,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [VndInputFormatter()],
                 enabled: !_busy,
               ),
               const SizedBox(height: 20),
