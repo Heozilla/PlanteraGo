@@ -34,7 +34,8 @@ Future<bool?> showItemForm(
 Future<void> showItemDetails(BuildContext context, Item item) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
-  builder: (context) => Padding(
+  // Scrolls: a long note plus the map can be taller than the sheet.
+  builder: (context) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
     child: Column(
       mainAxisSize: MainAxisSize.min,

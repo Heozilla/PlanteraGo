@@ -139,6 +139,13 @@ void main() {
     await waitFor(find.text('Lịch trình'));
     await addItem('Ăn sáng bánh căn', ClockTime.hm(8, 0));
     await screenshot('a-trip-with-item');
+    await tapText('Đồ mang');
+    // Let the tab finish sliding in before typing: a tap mid-animation lands on another tab.
+    await pumpFor(const Duration(seconds: 1));
+    await enter('packing.input', 'Áo ấm');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await waitFor(find.text('Đã chuẩn bị 0/1'));
+    await screenshot('a-packing');
 
     // 2. A invites a viewer by room code.
     await tapText('Thành viên');
@@ -166,6 +173,9 @@ void main() {
     expect(find.byKey(const Key('item.add')), findsNothing);
     expect(find.byKey(const Key('trip.edit')), findsNothing);
     await screenshot('b-viewer-read-only');
+    await tapText('Đồ mang');
+    await waitFor(find.text('Áo ấm'));
+    expect(find.byKey(const Key('packing.input')), findsNothing);
     await logout();
 
     // 4. A promotes B to editor.
@@ -183,11 +193,19 @@ void main() {
     await openTrip();
     await addItem('Cà phê của Bình', ClockTime.hm(10, 0));
     await screenshot('b-editor-added-item');
+    await tapText('Đồ mang');
+    await pumpFor(const Duration(seconds: 1));
+    await tester.tap(find.byType(Checkbox));
+    await waitFor(find.text('Bình đã chuẩn bị'));
     await logout();
     await login(emailA);
     await openTrip();
     await waitFor(find.text('Cà phê của Bình'));
     await screenshot('a-sees-b-item');
+    await tapText('Đồ mang');
+    await waitFor(find.text('Bình đã chuẩn bị'));
+    await screenshot('a-sees-b-packed');
+    await tapText('Lịch trình');
 
     // 6. A shortens the trip: day 1 items would be lost, so the app asks first.
     await tapKey('trip.edit');
