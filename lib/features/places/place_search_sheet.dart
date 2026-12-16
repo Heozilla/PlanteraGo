@@ -245,9 +245,13 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
 
 /// Full-screen map: long-press to drop a pin, name it, confirm.
 class PinPickerScreen extends ConsumerStatefulWidget {
-  const PinPickerScreen({super.key, this.start});
+  const PinPickerScreen({super.key, this.start, this.name, this.zoom = 14});
 
   final LatLng? start;
+
+  /// The place's name when checking a chosen place (kept unless the user changes it).
+  final String? name;
+  final double zoom;
 
   @override
   ConsumerState<PinPickerScreen> createState() => _PinPickerScreenState();
@@ -255,7 +259,7 @@ class PinPickerScreen extends ConsumerStatefulWidget {
 
 class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
   late LatLng? _pin = widget.start;
-  final _name = TextEditingController(text: 'Điểm đã ghim');
+  late final _name = TextEditingController(text: widget.name ?? 'Điểm đã ghim');
 
   @override
   void dispose() {
@@ -279,6 +283,7 @@ class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
                 pins: pin == null ? const [] : [pin],
                 myLocationEnabled: false,
                 focus: pin,
+                focusZoom: widget.zoom,
                 onLongPress: (position) => setState(() => _pin = position),
               ),
             ),
@@ -290,7 +295,8 @@ class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
                 Text(
                   pin == null
                       ? 'Nhấn giữ trên bản đồ để đặt ghim'
-                      : 'Đã chọn ${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)}',
+                      : 'Chấm đỏ là vị trí đã chọn. Sai chỗ? Nhấn giữ vào đúng chỗ để dời ghim.',
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
                 TextField(

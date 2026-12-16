@@ -16,6 +16,7 @@ class MapViewData {
     required this.myLocationEnabled,
     this.pins = const [],
     this.focus,
+    this.focusZoom = 14,
     this.onMarkerTap,
     this.onLongPress,
   });
@@ -29,6 +30,9 @@ class MapViewData {
 
   /// Move the camera here (e.g. the user's location) instead of fitting the markers.
   final LatLng? focus;
+
+  /// How close to [focus]: 14 shows a neighbourhood, 16 the street around one address.
+  final double focusZoom;
   final void Function(MarkerSpec marker)? onMarkerTap;
   final void Function(LatLng position)? onLongPress;
 }
@@ -139,7 +143,7 @@ class _VietmapViewState extends State<VietmapView> {
     if (controller == null) return;
     final focus = widget.data.focus;
     if (focus != null) {
-      controller.animateCamera(CameraUpdate.newLatLngZoom(focus, 14));
+      controller.animateCamera(CameraUpdate.newLatLngZoom(focus, widget.data.focusZoom));
       return;
     }
     final points = [...widget.data.markers.map((m) => m.position), ...widget.data.route];
