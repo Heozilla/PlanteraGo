@@ -262,6 +262,13 @@ class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
   late final _name = TextEditingController(text: widget.name ?? 'Điểm đã ghim');
 
   @override
+  void initState() {
+    super.initState();
+    // "Dùng vị trí này" turns off while the name is empty.
+    _name.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     super.dispose();
