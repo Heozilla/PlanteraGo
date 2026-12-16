@@ -34,3 +34,15 @@ final todayProvider = Provider<DateTime>((ref) => vietnamToday());
 
 /// Number of days a trip covers, both ends included.
 int tripDays(DateTime start, DateTime end) => end.difference(start).inDays + 1;
+
+/// 1.250.000 đ (or -250.000 đ).
+String formatVnd(int amount) {
+  if (amount < 0) return '-${formatVnd(-amount)}';
+  final digits = amount.toString();
+  final out = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write('.');
+    out.write(digits[i]);
+  }
+  return '$out đ';
+}

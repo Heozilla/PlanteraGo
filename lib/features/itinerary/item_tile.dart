@@ -4,15 +4,7 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import 'models.dart';
 
-String formatVnd(int amount) {
-  final digits = amount.toString();
-  final out = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) out.write('.');
-    out.write(digits[i]);
-  }
-  return '$out đ';
-}
+export '../../core/format.dart' show formatVnd;
 
 /// One timeline entry: time column, kind dot and line, card with title, place and note.
 class ItemTile extends StatelessWidget {

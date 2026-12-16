@@ -148,7 +148,7 @@ void main() {
     await screenshot('a-packing');
 
     // 2. A invites a viewer by room code.
-    await tapText('Thành viên');
+    await tapText('Nhóm');
     await tapKey('members.invite');
     await tapKey('invite.create');
     await waitFor(find.byKey(const Key('invite.share')));
@@ -181,7 +181,7 @@ void main() {
     // 4. A promotes B to editor.
     await login(emailA);
     await openTrip();
-    await tapText('Thành viên');
+    await tapText('Nhóm');
     await tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
     await tapText('Đặt quyền Chỉnh sửa');
     await waitFor(find.text('Chỉnh sửa'));
@@ -251,7 +251,7 @@ void main() {
     await screenshot('b-deleted');
     await login(emailA);
     await openTrip();
-    await tapText('Thành viên');
+    await tapText('Nhóm');
     await waitFor(find.text('An (bạn)'));
     expect(find.text('Bình'), findsNothing);
     await screenshot('a-trip-after-b-deleted');

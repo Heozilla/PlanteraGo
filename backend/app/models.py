@@ -122,6 +122,12 @@ class Place(Base):
 
 class Trip(TimestampMixin, Base):
     __tablename__ = "trips"
+    __table_args__ = (
+        CheckConstraint(
+            "budget_vnd IS NULL OR (budget_vnd >= 0 AND budget_vnd <= 1000000000000)",
+            name="ck_trips_budget_vnd",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     owner_id: Mapped[uuid.UUID] = mapped_column(
@@ -137,6 +143,7 @@ class Trip(TimestampMixin, Base):
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     cover_key: Mapped[str | None] = mapped_column(String(255))
+    budget_vnd: Mapped[int | None] = mapped_column(BigInteger)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Last join/leave/role change, so the changes feed can tell other devices (Task 9).
@@ -279,6 +286,32 @@ class PackingItem(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Expense(Base):
+    """One expense entry deducted from the trip's shared budget."""
+
+    __tablename__ = "expenses"
+    __table_args__ = (
+        CheckConstraint(
+            "amount_vnd > 0 AND amount_vnd <= 1000000000000",
+            name="ck_expenses_amount_vnd",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    trip_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    amount_vnd: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    spent_on: Mapped[date] = mapped_column(Date, nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

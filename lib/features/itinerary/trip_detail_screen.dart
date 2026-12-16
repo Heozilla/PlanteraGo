@@ -10,6 +10,8 @@ import '../trips/trips_repository.dart';
 
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 
+import '../expenses/expense_sheets.dart';
+import '../expenses/expenses_tab.dart';
 import '../map/trip_map_tab.dart';
 import '../members/members_tab.dart';
 import '../packing/packing_tab.dart';
@@ -91,6 +93,9 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
     );
   }
 
+  Future<void> _addExpense(TripDetail detail) =>
+      showExpenseForm(context, tripId: widget.tripId, defaultDate: ref.read(todayProvider));
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(tripDetailProvider(widget.tripId));
@@ -129,7 +134,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   Widget _loaded(TripDetail detail) {
     _dayIndex ??= _initialDay(detail);
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Builder(builder: (context) => _scaffold(context, detail)),
     );
   }
@@ -183,7 +188,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(54),
           child: Container(
-            margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: const Color(0xFFEEF2F6),
@@ -195,35 +200,62 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 borderRadius: BorderRadius.circular(999),
               ),
               indicatorSize: TabBarIndicatorSize.tab,
-              // Four labels share the pill: the default 16 px padding clips "Thành viên".
+              // Five labels share the pill: shrink-to-fit keeps every tab single-line.
               labelPadding: const EdgeInsets.symmetric(horizontal: 2),
               dividerColor: Colors.transparent,
               labelColor: Colors.white,
               unselectedLabelColor: AppColors.textSecondary,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
               tabs: const [
-                Tab(height: 36, text: 'Lịch trình'),
-                Tab(height: 36, text: 'Bản đồ'),
-                Tab(height: 36, text: 'Đồ mang'),
-                Tab(height: 36, text: 'Thành viên'),
+                Tab(
+                  height: 36,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Lịch trình')),
+                ),
+                Tab(
+                  height: 36,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Bản đồ')),
+                ),
+                Tab(
+                  height: 36,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Đồ mang')),
+                ),
+                Tab(
+                  height: 36,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Chi tiêu')),
+                ),
+                Tab(
+                  height: 36,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Nhóm')),
+                ),
               ],
             ),
           ),
         ),
       ),
-      // Only on the itinerary tab: elsewhere it would cover content (the members' menus).
+      // Only on itinerary and expenses tabs: elsewhere it would cover content (the members' menus).
       floatingActionButton: detail.canEdit
           ? ListenableBuilder(
               listenable: tabs,
-              builder: (context, _) => tabs.index == 0
-                  ? FloatingActionButton.extended(
-                      key: const Key('item.add'),
-                      onPressed: () => _addItem(detail),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Thêm mục'),
-                    )
-                  : const SizedBox.shrink(),
+              builder: (context, _) {
+                if (tabs.index == 0) {
+                  return FloatingActionButton.extended(
+                    key: const Key('item.add'),
+                    onPressed: () => _addItem(detail),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Thêm mục'),
+                  );
+                }
+                if (tabs.index == 3 && !detail.offline) {
+                  return FloatingActionButton.extended(
+                    key: const Key('expense.add'),
+                    onPressed: () => _addExpense(detail),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Thêm chi tiêu'),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
             )
           : null,
       body: Column(
@@ -264,6 +296,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 ),
                 TripMapTab(detail: detail),
                 PackingTab(detail: detail),
+                ExpensesTab(detail: detail),
                 MembersTab(detail: detail),
               ],
             ),

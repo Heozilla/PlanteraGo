@@ -14,6 +14,7 @@ from app.core.db import create_engine, create_sessionmaker
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.modules.auth.router import router as auth_router
+from app.modules.expenses.router import router as expenses_router
 from app.modules.invites.router import router as invites_router
 from app.modules.itinerary.router import router as itinerary_router
 from app.modules.media.router import router as media_router
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(invites_router)
     api.include_router(itinerary_router)
     api.include_router(packing_router)
+    api.include_router(expenses_router)
     api.include_router(places_router)
     api.include_router(routes_router)
     app.include_router(api)

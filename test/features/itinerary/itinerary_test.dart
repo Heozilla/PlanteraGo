@@ -146,7 +146,8 @@ void main() {
     expect(find.text('Ngày 2 · T7 02/01'), findsOneWidget);
     expect(find.text('Ngày 3 · CN 03/01'), findsOneWidget);
     expect(find.text('Lịch trình'), findsOneWidget);
-    expect(find.text('Thành viên'), findsOneWidget);
+    expect(find.text('Chi tiêu'), findsOneWidget);
+    expect(find.text('Nhóm'), findsOneWidget);
   });
 
   testWidgets('viewer_sees_no_add_or_edit_controls', (tester) async {
@@ -287,7 +288,7 @@ void main() {
     expect(find.byKey(const Key('item.add')), findsOneWidget);
 
     // On the members tab the button would cover the last member's menu.
-    await tester.tap(find.text('Thành viên'));
+    await tester.tap(find.text('Nhóm'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('item.add')), findsNothing);
 
