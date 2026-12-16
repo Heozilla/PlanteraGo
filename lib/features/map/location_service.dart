@@ -13,22 +13,34 @@ abstract class LocationService {
 class GeolocatorLocationService implements LocationService {
   @override
   Future<bool> requestPermission() async {
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      return permission == LocationPermission.whileInUse || permission == LocationPermission.always;
+    } on Object {
+      return false;
     }
-    return permission == LocationPermission.whileInUse || permission == LocationPermission.always;
   }
 
   @override
   Future<LatLng?> current() async {
     try {
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 5),
+        ),
       );
       return LatLng(position.latitude, position.longitude);
     } on Object {
-      return null;
+      try {
+        final last = await Geolocator.getLastKnownPosition();
+        return last == null ? null : LatLng(last.latitude, last.longitude);
+      } on Object {
+        return null;
+      }
     }
   }
 }
