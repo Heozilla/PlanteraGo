@@ -41,21 +41,20 @@ class FakePackingRepository implements PackingRepository {
   Future<void> remove(String tripId, String id) async => items.removeWhere((p) => p.id == id);
 }
 
-Future<(AppHarness, FakePackingRepository)> openPacking(
+Future<(AppHarness, FakePackingRepository, FakeItineraryRepository)> openPacking(
   WidgetTester tester, {
   String role = 'owner',
   List<PackingItem> existing = const [],
 }) async {
+  final itinerary = FakeItineraryRepository(
+    trip: tripJson(id: 't1', role: role),
+  );
   final packing = FakePackingRepository()..items.addAll(existing);
   final harness = AppHarness(
     tester,
     today: DateTime(2026, 12, 20),
     overrides: [
-      itineraryRepositoryProvider.overrideWithValue(
-        FakeItineraryRepository(
-          trip: tripJson(id: 't1', role: role),
-        ),
-      ),
+      itineraryRepositoryProvider.overrideWithValue(itinerary),
       tripCacheProvider.overrideWithValue(MemoryTripCache()),
       tripsRepositoryProvider.overrideWithValue(FakeTripsRepository([tripJson(id: 't1')])),
       packingRepositoryProvider.overrideWithValue(packing),
@@ -63,12 +62,12 @@ Future<(AppHarness, FakePackingRepository)> openPacking(
   );
   await harness.open('/trips/t1');
   await harness.tapText('Đồ mang');
-  return (harness, packing);
+  return (harness, packing, itinerary);
 }
 
 void main() {
   testWidgets('packing_add_tick_and_remove', (tester) async {
-    final (h, repo) = await openPacking(tester);
+    final (h, repo, _) = await openPacking(tester);
     expect(find.textContaining('Chưa có món nào'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('packing.input')), '  Sạc dự phòng ');
@@ -100,6 +99,28 @@ void main() {
     expect(find.byKey(const Key('packing.remove.x')), findsNothing);
     final box = tester.widget<Checkbox>(find.byType(Checkbox));
     expect(box.onChanged, isNull);
+  });
+
+  testWidgets('packing_auto_refreshes_on_15s_changes_poll', (tester) async {
+    final (_, repo, itinerary) = await openPacking(tester);
+    expect(find.textContaining('Chưa có món nào'), findsOneWidget);
+
+    repo.items.add(
+      const PackingItem(id: 'p99', title: 'Áo mưa', checked: true, checkedByName: 'Bình'),
+    );
+    itinerary.pending.add({
+      'trip': null,
+      'items': <Object>[],
+      'deleted_item_ids': <String>[],
+      'members_changed': false,
+      'packing_changed': true,
+    });
+
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Áo mưa'), findsOneWidget);
+    expect(find.text('Bình đã chuẩn bị'), findsOneWidget);
   });
 
   test('suggested_start_follows_the_last_item', () {

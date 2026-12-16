@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
+import '../itinerary/trip_detail_controller.dart';
 
 /// One expense entry in a trip's shared budget log.
 class ExpenseItem {
@@ -150,7 +153,25 @@ class ExpensesController extends AsyncNotifier<ExpensesOverview> {
   ExpensesRepository get _repo => ref.read(expensesRepositoryProvider);
 
   @override
-  Future<ExpensesOverview> build() => ref.watch(expensesRepositoryProvider).overview(tripId);
+  Future<ExpensesOverview> build() {
+    ref.listen<int?>(tripDetailProvider(tripId).select((s) => s.value?.expensesRevision), (
+      previous,
+      next,
+    ) {
+      if (previous != null && next != null && next > previous) {
+        unawaited(_silentRefresh());
+      }
+    });
+    return ref.watch(expensesRepositoryProvider).overview(tripId);
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      await refresh();
+    } on Object {
+      // Ignore transient network errors during background poll; next poll retries.
+    }
+  }
 
   Future<void> refresh() async => state = AsyncData(await _repo.overview(tripId));
 

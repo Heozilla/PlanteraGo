@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../itinerary/trip_detail_controller.dart';
 
 /// One thing to bring, shared by the trip's members.
 class PackingItem {
@@ -69,7 +72,25 @@ class PackingController extends AsyncNotifier<List<PackingItem>> {
   PackingRepository get _repo => ref.read(packingRepositoryProvider);
 
   @override
-  Future<List<PackingItem>> build() => ref.watch(packingRepositoryProvider).list(tripId);
+  Future<List<PackingItem>> build() {
+    ref.listen<int?>(tripDetailProvider(tripId).select((s) => s.value?.packingRevision), (
+      previous,
+      next,
+    ) {
+      if (previous != null && next != null && next > previous) {
+        unawaited(_silentRefresh());
+      }
+    });
+    return ref.watch(packingRepositoryProvider).list(tripId);
+  }
+
+  Future<void> _silentRefresh() async {
+    try {
+      await refresh();
+    } on Object {
+      // Ignore transient network errors during background poll; next poll retries.
+    }
+  }
 
   Future<void> refresh() async => state = AsyncData(await _repo.list(tripId));
 

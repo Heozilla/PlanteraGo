@@ -14,6 +14,8 @@ class TripDetail {
     required this.serverTime,
     this.offline = false,
     this.membersRevision = 0,
+    this.expensesRevision = 0,
+    this.packingRevision = 0,
   });
 
   final Trip trip;
@@ -28,6 +30,12 @@ class TripDetail {
   /// Bumped whenever the feed says members changed, so the members tab reloads.
   final int membersRevision;
 
+  /// Bumped whenever the feed says expenses changed, so the expenses tab reloads.
+  final int expensesRevision;
+
+  /// Bumped whenever the feed says packing items changed, so the packing tab reloads.
+  final int packingRevision;
+
   bool get canEdit => !offline && trip.myRole.canEdit;
 
   List<Item> itemsOn(DateTime day) =>
@@ -39,12 +47,16 @@ class TripDetail {
     String? serverTime,
     bool? offline,
     int? membersRevision,
+    int? expensesRevision,
+    int? packingRevision,
   }) => TripDetail(
     trip: trip ?? this.trip,
     items: items ?? this.items,
     serverTime: serverTime ?? this.serverTime,
     offline: offline ?? this.offline,
     membersRevision: membersRevision ?? this.membersRevision,
+    expensesRevision: expensesRevision ?? this.expensesRevision,
+    packingRevision: packingRevision ?? this.packingRevision,
   );
 }
 
@@ -118,6 +130,8 @@ class TripDetailController extends AsyncNotifier<TripDetail> {
       items: items,
       serverTime: payload.serverTime,
       membersRevision: (current?.membersRevision ?? 0) + (payload.membersChanged ? 1 : 0),
+      expensesRevision: (current?.expensesRevision ?? 0) + (payload.expensesChanged ? 1 : 0),
+      packingRevision: (current?.packingRevision ?? 0) + (payload.packingChanged ? 1 : 0),
     );
   }
 

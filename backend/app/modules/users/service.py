@@ -209,7 +209,11 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
         update(Trip)
         .where(Trip.id.in_(select(TripMember.trip_id).where(TripMember.user_id == user.id)))
         .where(Trip.owner_id != user.id)
-        .values(members_changed_at=func.clock_timestamp())
+        .values(
+            members_changed_at=func.clock_timestamp(),
+            expenses_changed_at=func.clock_timestamp(),
+            packing_changed_at=func.clock_timestamp(),
+        )
     )
     files.append(user.avatar_key)
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))

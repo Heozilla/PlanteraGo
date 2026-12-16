@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,7 +77,9 @@ class BudgetFormSheet extends ConsumerStatefulWidget {
 
 class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   final _form = GlobalKey<FormState>();
-  late final _amount = TextEditingController(text: widget.currentBudget?.toString() ?? '');
+  late final _amount = TextEditingController(
+    text: widget.currentBudget == null ? '' : formatVndDigits('${widget.currentBudget}'),
+  );
   bool _busy = false;
   String? _error;
 
@@ -109,7 +110,7 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
 
   void _submit() {
     if (!_form.currentState!.validate() || _busy) return;
-    _save(int.parse(_amount.text.trim()));
+    _save(parseVndInput(_amount.text)!);
   }
 
   @override
@@ -139,11 +140,11 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                 icon: Icons.account_balance_wallet_outlined,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [VndInputFormatter()],
                 enabled: !_busy,
                 onSubmitted: (_) => _submit(),
                 validator: (value) {
-                  final parsed = int.tryParse((value ?? '').trim());
+                  final parsed = parseVndInput(value ?? '');
                   if (parsed == null || parsed < 0 || parsed > _maxVnd) {
                     return 'Vui lòng nhập mức quỹ hợp lệ';
                   }
@@ -202,7 +203,7 @@ class ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
     final item = widget.item;
     if (item != null) {
       _title.text = item.title;
-      _amount.text = '${item.amountVnd}';
+      _amount.text = formatVndDigits('${item.amountVnd}');
       _spentOn = item.spentOn;
     } else {
       _spentOn = widget.defaultDate;
@@ -238,7 +239,7 @@ class ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
     });
     final draft = ExpenseDraft(
       title: _title.text.trim(),
-      amountVnd: int.parse(_amount.text.trim()),
+      amountVnd: parseVndInput(_amount.text)!,
       spentOn: _spentOn,
     );
     final navigator = Navigator.of(context);
@@ -333,11 +334,11 @@ class ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
                 icon: Icons.payments_outlined,
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.done,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [VndInputFormatter()],
                 enabled: !_busy,
                 onSubmitted: (_) => _save(),
                 validator: (value) {
-                  final parsed = int.tryParse((value ?? '').trim());
+                  final parsed = parseVndInput(value ?? '');
                   if (parsed == null || parsed <= 0 || parsed > _maxVnd) {
                     return 'Vui lòng nhập số tiền lớn hơn 0';
                   }

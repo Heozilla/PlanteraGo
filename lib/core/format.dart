@@ -1,6 +1,7 @@
 /// Dates as Vietnamese users write them, and "today" in Vietnam time.
 library;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 String two(int n) => n.toString().padLeft(2, '0');
@@ -38,11 +39,81 @@ int tripDays(DateTime start, DateTime end) => end.difference(start).inDays + 1;
 /// 1.250.000 đ (or -250.000 đ).
 String formatVnd(int amount) {
   if (amount < 0) return '-${formatVnd(-amount)}';
-  final digits = amount.toString();
+  return '${formatVndDigits(amount.toString())} đ';
+}
+
+/// Formats digit-only input with Vietnamese thousand dots (`3500000` -> `3.500.000`).
+String formatVndDigits(String input) {
+  final raw = input.replaceAll(RegExp(r'[^0-9]'), '');
+  if (raw.isEmpty) return '';
+  final digits = raw.replaceFirst(RegExp(r'^0+(?=\d)'), '');
   final out = StringBuffer();
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (digits.length - i) % 3 == 0) out.write('.');
     out.write(digits[i]);
   }
-  return '$out đ';
+  return '$out';
+}
+
+/// Parses a VND input formatted with thousand dots into an integer, or null if empty.
+int? parseVndInput(String input) {
+  final raw = input.replaceAll('.', '').trim();
+  return raw.isEmpty ? null : int.tryParse(raw);
+}
+
+/// Formats VND integers with `.` thousand separators while typing and keeps cursor position natural.
+class VndInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final oldDigits = oldValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    var newDigits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final cursor = newValue.selection.end.clamp(0, newValue.text.length);
+    var digitsBeforeCursor = newValue.text
+        .substring(0, cursor)
+        .replaceAll(RegExp(r'[^0-9]'), '')
+        .length;
+
+    // Deleting a separator dot deletes the adjacent digit instead of snapping back unchanged.
+    if (oldValue.text.length == newValue.text.length + 1 && oldDigits == newDigits) {
+      if (newValue.selection.end < oldValue.selection.end && digitsBeforeCursor > 0) {
+        newDigits =
+            newDigits.substring(0, digitsBeforeCursor - 1) +
+            newDigits.substring(digitsBeforeCursor);
+        digitsBeforeCursor--;
+      } else if (newValue.selection.end == oldValue.selection.end &&
+          digitsBeforeCursor < newDigits.length) {
+        newDigits =
+            newDigits.substring(0, digitsBeforeCursor) +
+            newDigits.substring(digitsBeforeCursor + 1);
+      }
+    }
+
+    if (newDigits.isEmpty) {
+      return const TextEditingValue(text: '', selection: TextSelection.collapsed(offset: 0));
+    }
+
+    final stripped = newDigits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    final targetDigits = (digitsBeforeCursor - (newDigits.length - stripped.length)).clamp(
+      0,
+      stripped.length,
+    );
+    final formatted = formatVndDigits(stripped);
+
+    var offset = 0;
+    if (targetDigits > 0) {
+      var seen = 0;
+      for (var i = 0; i < formatted.length; i++) {
+        if (formatted[i] != '.') seen++;
+        if (seen == targetDigits) {
+          offset = i + 1;
+          break;
+        }
+      }
+    }
+
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: offset),
+    );
+  }
 }

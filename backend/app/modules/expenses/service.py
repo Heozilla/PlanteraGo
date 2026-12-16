@@ -15,6 +15,7 @@ from app.modules.expenses.schemas import (
     ExpensesOverviewOut,
     ExpenseUpdate,
 )
+from app.modules.itinerary.service import lock_trip_for_write
 
 MAX_EXPENSES = 500
 DELETED_USER_NAME = "Người dùng đã xoá"
@@ -68,15 +69,19 @@ async def get_overview(session: AsyncSession, access: TripAccess) -> ExpensesOve
 async def set_budget(
     session: AsyncSession, access: TripAccess, body: BudgetIn
 ) -> ExpensesOverviewOut:
-    access.trip.budget_vnd = body.budget_vnd
+    trip = await lock_trip_for_write(session, access.trip.id)
+    trip.budget_vnd = body.budget_vnd
+    trip.expenses_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
-    await session.refresh(access.trip)
+    await session.refresh(trip)
+    access.trip = trip
     return await get_overview(session, access)
 
 
 async def create_expense(
     session: AsyncSession, access: TripAccess, user: User, body: ExpenseCreate
 ) -> ExpenseOut:
+    trip = await lock_trip_for_write(session, access.trip.id)
     count = await session.scalar(
         select(func.count()).select_from(Expense).where(Expense.trip_id == access.trip.id)
     )
@@ -90,6 +95,7 @@ async def create_expense(
         created_by=user.id,
     )
     session.add(expense)
+    trip.expenses_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
     await session.refresh(expense)
     return _to_out(expense, user.display_name)
@@ -98,6 +104,7 @@ async def create_expense(
 async def update_expense(
     session: AsyncSession, access: TripAccess, expense_id: str, body: ExpenseUpdate
 ) -> ExpenseOut:
+    trip = await lock_trip_for_write(session, access.trip.id)
     expense = await _get(session, access, expense_id)
     fields = body.model_fields_set
     for name in ("title", "amount_vnd", "spent_on"):
@@ -109,6 +116,7 @@ async def update_expense(
         expense.amount_vnd = body.amount_vnd
     if body.spent_on is not None:
         expense.spent_on = body.spent_on
+    trip.expenses_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
     await session.refresh(expense)
     creator_name = (
@@ -120,6 +128,8 @@ async def update_expense(
 
 
 async def delete_expense(session: AsyncSession, access: TripAccess, expense_id: str) -> None:
+    trip = await lock_trip_for_write(session, access.trip.id)
     expense = await _get(session, access, expense_id)
     await session.delete(expense)
+    trip.expenses_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()

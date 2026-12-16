@@ -102,6 +102,8 @@ class ChangesOut(BaseModel):
     items: list[ItemOut]
     deleted_item_ids: list[uuid.UUID]
     members_changed: bool
+    expenses_changed: bool
+    packing_changed: bool
 
 
 Since = AwareDatetime
