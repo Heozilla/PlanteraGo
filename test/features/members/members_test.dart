@@ -123,7 +123,7 @@ class Setup {
 
   Future<void> openMembers() async {
     await harness.open('/trips/t1');
-    await harness.tapText('Thành viên');
+    await harness.tapText('Nhóm');
   }
 }
 
