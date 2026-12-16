@@ -64,6 +64,8 @@ Widget fakeMap(MapViewData data) => Column(
     for (final m in data.markers) Text('marker ${m.label} ${m.item.title}'),
     Text('route points ${data.route.length}'),
     Text('my location ${data.myLocationEnabled}'),
+    for (final p in data.pins)
+      Text('pin ${p.latitude} focus ${data.focus?.latitude} z${data.focusZoom}'),
   ],
 );
 
@@ -128,6 +130,23 @@ void main() {
         ],
       );
     }
+
+    testWidgets('item_form_shows_chosen_place_on_a_map', (tester) async {
+      final h = harness(tester);
+      await h.open('/trips/t1');
+      await h.tapText('Điểm a');
+
+      expect(find.byKey(const Key('place.preview')), findsOneWidget);
+      expect(find.text('pin 11.91 focus 11.91 z15.0'), findsOneWidget);
+
+      // Tapping the map opens it full screen on the same spot, with the place's name.
+      await tester.tap(find.text('Xem lớn / sửa vị trí'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ghim trên bản đồ'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Nơi a'), findsOneWidget);
+      await h.tapText('Dùng vị trí này');
+      expect(find.byKey(const Key('place.preview')), findsOneWidget);
+    });
 
     testWidgets('mode_switch_refetches_route', (tester) async {
       final h = harness(tester);

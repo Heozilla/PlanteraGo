@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_error.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
+import '../places/place_preview.dart';
 import '../places/place_search_sheet.dart';
 import '../trips/models.dart';
 import 'item_tile.dart';
@@ -56,6 +57,8 @@ Future<void> showItemDetails(BuildContext context, Item item) => showModalBottom
           const SizedBox(height: 8),
           Text(item.place!.name),
           if (item.place!.address != null) Text(item.place!.address!),
+          const SizedBox(height: 8),
+          PlacePreview(place: item.place!, height: 150),
         ],
         if (item.note != null && item.note!.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -415,6 +418,10 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                     onPressed: _busy ? null : () => setState(() => _place = null),
                     icon: const Icon(Icons.close),
                   ),
+                ),
+                PlacePreview(
+                  place: _place!,
+                  onChanged: _busy ? null : (place) => setState(() => _place = place),
                 ),
               ],
               const SizedBox(height: 12),
