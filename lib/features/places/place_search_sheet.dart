@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
 import '../map/map_view.dart';
+import '../provinces/geo.dart';
 import '../trips/models.dart';
 import 'places_repository.dart';
 
@@ -14,22 +15,26 @@ String formatKm(double km) =>
     km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
 
 /// Search places (VIETMAP through the backend) and return the chosen place, or a pin dropped
-/// by hand on the map. [near] biases results; [initialCategory] runs a category search first.
+/// by hand on the map. [near] or [provinceCode] biases results; [initialCategory] runs a category
+/// search first.
 Future<Place?> showPlaceSearchSheet(
   BuildContext context, {
   LatLng? near,
+  String? provinceCode,
   PlaceCategory? initialCategory,
 }) => showModalBottomSheet<Place>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (context) => PlaceSearchSheet(near: near, initialCategory: initialCategory),
+  builder: (context) =>
+      PlaceSearchSheet(near: near, provinceCode: provinceCode, initialCategory: initialCategory),
 );
 
 class PlaceSearchSheet extends ConsumerStatefulWidget {
-  const PlaceSearchSheet({super.key, this.near, this.initialCategory});
+  const PlaceSearchSheet({super.key, this.near, this.provinceCode, this.initialCategory});
 
   final LatLng? near;
+  final String? provinceCode;
   final PlaceCategory? initialCategory;
 
   @override
@@ -66,6 +71,10 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
 
   PlacesRepository get _repo => ref.read(placesRepositoryProvider);
 
+  LatLng? get _bias =>
+      widget.near ??
+      ref.read(provinceShapesProvider).value?.boundaryOf(widget.provinceCode)?.center;
+
   Future<void> _guard(Future<void> Function() action) async {
     setState(() {
       _busy = true;
@@ -95,10 +104,11 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
   }
 
   Future<void> _autocomplete(String query) => _guard(() async {
+    final bias = _bias;
     final suggestions = await _repo.autocomplete(
       query,
-      lat: widget.near?.latitude,
-      lng: widget.near?.longitude,
+      lat: bias?.latitude,
+      lng: bias?.longitude,
       sessionToken: _sessionToken,
     );
     if (mounted) {
@@ -112,11 +122,12 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
   Future<void> _searchCategory(PlaceCategory category) => _guard(() async {
     setState(() => _category = category);
     final text = _query.text.trim();
+    final bias = _bias;
     final results = await _repo.search(
       text.isEmpty ? category.query : text,
       type: category.type,
-      lat: widget.near?.latitude,
-      lng: widget.near?.longitude,
+      lat: bias?.latitude,
+      lng: bias?.longitude,
     );
     if (mounted) {
       setState(() {
@@ -135,13 +146,17 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
 
   Future<void> _pinOnMap() async {
     final navigator = Navigator.of(context);
-    final place = await Navigator.of(context)
-        .push<Place>(MaterialPageRoute(builder: (_) => PinPickerScreen(start: widget.near)));
+    final place = await Navigator.of(context).push<Place>(
+      MaterialPageRoute(
+        builder: (_) => PinPickerScreen(start: widget.near, provinceCode: widget.provinceCode),
+      ),
+    );
     if (place != null) navigator.pop(place);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.provinceCode != null) ref.watch(provinceShapesProvider);
     final theme = Theme.of(context);
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.85,
@@ -245,12 +260,13 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
 
 /// Full-screen map: long-press to drop a pin, name it, confirm.
 class PinPickerScreen extends ConsumerStatefulWidget {
-  const PinPickerScreen({super.key, this.start, this.name, this.zoom = 14});
+  const PinPickerScreen({super.key, this.start, this.name, this.provinceCode, this.zoom = 14});
 
   final LatLng? start;
 
   /// The place's name when checking a chosen place (kept unless the user changes it).
   final String? name;
+  final String? provinceCode;
   final double zoom;
 
   @override
@@ -277,6 +293,9 @@ class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
   @override
   Widget build(BuildContext context) {
     final buildMap = ref.watch(mapViewBuilderProvider);
+    final province = widget.provinceCode == null
+        ? null
+        : ref.watch(provinceShapesProvider).value?.boundaryOf(widget.provinceCode);
     final pin = _pin;
     return Scaffold(
       appBar: AppBar(title: const Text('Ghim trên bản đồ')),
@@ -288,6 +307,8 @@ class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
                 markers: const [],
                 route: const [],
                 pins: pin == null ? const [] : [pin],
+                boundary: province?.rings ?? const [],
+                fallbackBounds: province?.bounds,
                 myLocationEnabled: false,
                 focus: pin,
                 focusZoom: widget.zoom,

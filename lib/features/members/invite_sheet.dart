@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/share.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/primary_button.dart';
+import '../../core/widgets/qr_code_view.dart';
 import '../trips/models.dart';
 import 'members_repository.dart';
 
@@ -63,7 +64,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final invite = _invite;
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -107,6 +108,19 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
               onPressed: _create,
             ),
           ] else ...[
+            Center(
+              child: QrCodeView(
+                key: const Key('invite.qr'),
+                data: invite.linkUrl ?? invite.roomCode,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Quét mã QR để tham gia chuyến đi',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
             Text('Mã phòng', style: theme.textTheme.labelLarge),
             const SizedBox(height: 6),
             Container(

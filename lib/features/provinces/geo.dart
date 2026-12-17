@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng, LatLngBounds;
 
 const provincesAsset = 'assets/geo/vn_provinces_34.json';
 
@@ -26,23 +27,40 @@ class Archipelago {
   final double radius;
 }
 
+/// Geographic rings and mainland bounding box of a province for MapLibre overlays.
+class ProvinceBoundary {
+  const ProvinceBoundary({required this.rings, required this.bounds, required this.center});
+
+  /// Exterior mainland rings (`[LatLng(lat, lng), ...]`).
+  final List<List<LatLng>> rings;
+  final LatLngBounds bounds;
+
+  /// Guaranteed interior point of the province's main land area.
+  final LatLng center;
+}
+
 /// Province outlines from the bundled GeoJSON, already projected.
 class ProvinceShapes {
-  ProvinceShapes._(this.paths, this.bounds, this.archipelagos, this._labels);
+  ProvinceShapes._(this.paths, this.bounds, this.archipelagos, this._labels, this._boundaries);
 
   /// Province code → outline in map units.
   final Map<String, Path> paths;
   final Rect bounds;
   final List<Archipelago> archipelagos;
   final Map<String, Offset> _labels;
+  final Map<String, ProvinceBoundary> _boundaries;
 
   /// A point inside the province's main land area (map units), e.g. for a label.
   Offset labelPoint(String code) => _labels[code]!;
+
+  /// Geographic exterior rings, mainland bounds, and interior center for [code].
+  ProvinceBoundary? boundaryOf(String? code) => code == null ? null : _boundaries[code];
 
   factory ProvinceShapes.parse(String geojson) {
     final data = jsonDecode(geojson) as Map<String, dynamic>;
     final paths = <String, Path>{};
     final labels = <String, Offset>{};
+    final boundaries = <String, ProvinceBoundary>{};
     final offshore = <String, List<Offset>>{};
     Rect? bounds;
     for (final feature in data['features'] as List) {
@@ -53,8 +71,12 @@ class ProvinceShapes {
           : (geometry['coordinates'] as List).cast<List>();
       final path = Path()..fillType = PathFillType.evenOdd;
       List<Offset> largest = const [];
+      final mainlandRings = <List<LatLng>>[];
+      final allExteriorRings = <List<LatLng>>[];
       for (final polygon in polygons) {
-        for (final ring in polygon.cast<List>()) {
+        final ringsList = polygon.cast<List>();
+        for (var rIdx = 0; rIdx < ringsList.length; rIdx++) {
+          final ring = ringsList[rIdx];
           final points = [
             for (final p in ring.cast<List>())
               project((p[0] as num).toDouble(), (p[1] as num).toDouble()),
@@ -66,16 +88,43 @@ class ProvinceShapes {
           } else if (points.length > largest.length) {
             largest = points;
           }
+          if (rIdx == 0) {
+            final latLngs = [
+              for (final p in ring.cast<List>())
+                LatLng((p[1] as num).toDouble(), (p[0] as num).toDouble()),
+            ];
+            if (latLngs.length >= 3) {
+              allExteriorRings.add(latLngs);
+              if (!isOffshore) mainlandRings.add(latLngs);
+            }
+          }
         }
       }
       paths[code] = path;
       bounds = bounds == null ? path.getBounds() : bounds.expandToInclude(path.getBounds());
-      labels[code] = _insidePoint(path, largest);
+      final label = _insidePoint(path, largest);
+      labels[code] = label;
+
+      final chosenRings = mainlandRings.isNotEmpty ? mainlandRings : allExteriorRings;
+      var south = 90.0, north = -90.0, west = 180.0, east = -180.0;
+      for (final ring in chosenRings) {
+        for (final p in ring) {
+          if (p.latitude < south) south = p.latitude;
+          if (p.latitude > north) north = p.latitude;
+          if (p.longitude < west) west = p.longitude;
+          if (p.longitude > east) east = p.longitude;
+        }
+      }
+      boundaries[code] = ProvinceBoundary(
+        rings: chosenRings,
+        bounds: LatLngBounds(southwest: LatLng(south, west), northeast: LatLng(north, east)),
+        center: LatLng(-label.dy, label.dx / _xScale),
+      );
     }
     final archipelagos = [
       for (final entry in offshore.entries) _archipelago(entry.key, entry.value),
     ]..sort((a, b) => a.center.dy.compareTo(b.center.dy));
-    return ProvinceShapes._(paths, bounds!, archipelagos, labels);
+    return ProvinceShapes._(paths, bounds!, archipelagos, labels, boundaries);
   }
 
   static Archipelago _archipelago(String code, List<Offset> points) {

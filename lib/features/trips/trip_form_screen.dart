@@ -91,7 +91,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
 
   Future<void> _pickDestination() async {
     _dropFocus();
-    final place = await showPlaceSearchSheet(context);
+    final place = await showPlaceSearchSheet(context, provinceCode: _provinceCode);
     if (place != null && mounted) setState(() => _destination = place);
   }
 

@@ -43,11 +43,14 @@ class _PackingTabState extends ConsumerState<PackingTab> {
     final title = _input.text.trim();
     if (title.isEmpty || _adding) return;
     setState(() => _adding = true);
-    await _run(() async {
-      await ref.read(packingProvider(_tripId).notifier).add(title);
-      _input.clear();
-    });
-    if (mounted) setState(() => _adding = false);
+    try {
+      await _run(() async {
+        await ref.read(packingProvider(_tripId).notifier).add(title);
+        _input.clear();
+      });
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
   }
 
   @override
@@ -94,6 +97,12 @@ class _PackingTabState extends ConsumerState<PackingTab> {
                 IconButton.filled(
                   key: const Key('packing.add'),
                   tooltip: 'Thêm',
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.blue,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: AppColors.border,
+                    disabledForegroundColor: AppColors.textMuted,
+                  ),
                   onPressed: _adding ? null : _add,
                   icon: const Icon(Icons.add),
                 ),
