@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:planterago/core/theme/app_colors.dart';
 import 'package:planterago/features/itinerary/itinerary_repository.dart';
 import 'package:planterago/features/itinerary/models.dart';
 import 'package:planterago/features/itinerary/trip_cache.dart';
@@ -69,6 +70,9 @@ void main() {
   testWidgets('packing_add_tick_and_remove', (tester) async {
     final (h, repo, _) = await openPacking(tester);
     expect(find.textContaining('Chưa có món nào'), findsOneWidget);
+    final addButton = tester.widget<IconButton>(find.byKey(const Key('packing.add')));
+    expect(addButton.style?.foregroundColor?.resolve(const {}), Colors.white);
+    expect(addButton.style?.backgroundColor?.resolve(const {}), AppColors.blue);
 
     await tester.enterText(find.byKey(const Key('packing.input')), '  Sạc dự phòng ');
     await tester.tap(find.byKey(const Key('packing.add')));

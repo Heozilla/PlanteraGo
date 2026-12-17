@@ -23,12 +23,20 @@ Future<bool?> showItemForm(
   Item? item,
   Place? place,
   LatLng? near,
+  String? provinceCode,
 }) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (context) =>
-      ItemFormSheet(tripId: tripId, days: days, day: day, item: item, place: place, near: near),
+  builder: (context) => ItemFormSheet(
+    tripId: tripId,
+    days: days,
+    day: day,
+    item: item,
+    place: place,
+    near: near,
+    provinceCode: provinceCode,
+  ),
 );
 
 /// Read-only view of an item, for viewers and offline mode.
@@ -86,6 +94,7 @@ class ItemFormSheet extends ConsumerStatefulWidget {
     this.item,
     this.place,
     this.near,
+    this.provinceCode,
   });
 
   final String tripId;
@@ -98,6 +107,9 @@ class ItemFormSheet extends ConsumerStatefulWidget {
 
   /// Biases place search (the trip's destination).
   final LatLng? near;
+
+  /// Trip province code used to highlight and zoom the map when [near] is null.
+  final String? provinceCode;
 
   @override
   ConsumerState<ItemFormSheet> createState() => ItemFormSheetState();
@@ -161,7 +173,11 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
   Future<void> _pickPlace() async {
     final current = _place;
     final near = widget.near ?? (current == null ? null : LatLng(current.lat, current.lng));
-    final place = await showPlaceSearchSheet(context, near: near);
+    final place = await showPlaceSearchSheet(
+      context,
+      near: near,
+      provinceCode: widget.provinceCode,
+    );
     if (place != null && mounted) {
       setState(() {
         _place = place;
@@ -423,6 +439,7 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                 ),
                 PlacePreview(
                   place: _place!,
+                  provinceCode: widget.provinceCode,
                   onChanged: _busy ? null : (place) => setState(() => _place = place),
                 ),
               ],

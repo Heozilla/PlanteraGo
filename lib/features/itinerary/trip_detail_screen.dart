@@ -74,6 +74,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
       day: item.day,
       item: item,
       near: _near(detail),
+      provinceCode: detail.trip.provinceCode,
     );
   }
 
@@ -90,6 +91,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
       days: days,
       day: days[(_dayIndex ?? 0).clamp(0, days.length - 1)],
       near: _near(detail),
+      provinceCode: detail.trip.provinceCode,
     );
   }
 

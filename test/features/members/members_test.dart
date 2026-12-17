@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:planterago/core/api/api_error.dart';
 import 'package:planterago/core/share.dart';
+import 'package:planterago/core/widgets/qr_code_view.dart';
 import 'package:planterago/features/itinerary/itinerary_repository.dart';
 import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/features/members/members_repository.dart';
@@ -172,6 +173,12 @@ void main() {
     await s.harness.tapKey('invite.create');
 
     expect(s.members.calls, ['invite editor']);
+    expect(find.byKey(const Key('invite.qr')), findsOneWidget);
+    expect(
+      tester.widget<QrCodeView>(find.byKey(const Key('invite.qr'))).data,
+      'https://planterago.test/j/tok-xyz',
+    );
+    expect(find.text('Quét mã QR để tham gia chuyến đi'), findsOneWidget);
     expect(find.text('ABC234'), findsOneWidget);
     expect(find.text('https://planterago.test/j/tok-xyz'), findsOneWidget);
     await s.harness.tapKey('invite.share');

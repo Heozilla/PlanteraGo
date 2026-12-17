@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../itinerary/item_form_sheet.dart';
 import '../itinerary/item_tile.dart';
 import '../itinerary/trip_detail_controller.dart';
+import '../provinces/geo.dart';
 import '../trips/models.dart';
 import 'location_service.dart';
 import 'map_view.dart';
@@ -52,24 +53,30 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
       showItemDetails(context, marker.item);
       return;
     }
+    final destination = detail.trip.destination;
     showItemForm(
       context,
       tripId: detail.trip.id,
       days: detail.trip.days,
       day: marker.item.day,
       item: marker.item,
+      near: destination == null ? null : LatLng(destination.lat, destination.lng),
+      provinceCode: detail.trip.provinceCode,
     );
   }
 
   void _addAt(LatLng position) {
     final detail = widget.detail;
     final days = detail.trip.days;
+    final destination = detail.trip.destination;
     showItemForm(
       context,
       tripId: detail.trip.id,
       days: days,
       day: days[_dayIndex ?? 0],
       place: Place(name: 'Điểm đã ghim', lat: position.latitude, lng: position.longitude),
+      near: destination == null ? null : LatLng(destination.lat, destination.lng),
+      provinceCode: detail.trip.provinceCode,
     );
   }
 
@@ -85,6 +92,7 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
     final route = day == null || markers.length < 2
         ? null
         : ref.watch(routeProvider(routeKeyFor(detail.trip.id, day, mode, items)));
+    final province = ref.watch(provinceShapesProvider).value?.boundaryOf(detail.trip.provinceCode);
     final buildMap = ref.watch(mapViewBuilderProvider);
 
     return Column(
@@ -134,6 +142,8 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                   MapViewData(
                     markers: markers,
                     route: route?.value == null ? const [] : decodePolyline(route!.value!.polyline),
+                    boundary: province?.rings ?? const [],
+                    fallbackBounds: province?.bounds,
                     myLocationEnabled: _myLocation,
                     focus: _focus,
                     onMarkerTap: _openItem,

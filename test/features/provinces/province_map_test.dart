@@ -65,6 +65,27 @@ void main() {
     ]);
   });
 
+  test('province_boundary_provides_mainland_rings_bounds_and_interior_center', () {
+    final shapes = loadShapes();
+    for (final p in kProvinces) {
+      final b = shapes.boundaryOf(p.code);
+      expect(b, isNotNull, reason: p.code);
+      expect(b!.rings, isNotEmpty, reason: p.code);
+      expect(b.bounds.northeast.longitude, lessThan(110.0), reason: p.code);
+      expect(
+        b.center.latitude,
+        inInclusiveRange(b.bounds.southwest.latitude, b.bounds.northeast.latitude),
+      );
+      expect(
+        b.center.longitude,
+        inInclusiveRange(b.bounds.southwest.longitude, b.bounds.northeast.longitude),
+      );
+    }
+    final dakLak = shapes.boundaryOf('66')!;
+    expect(dakLak.center.latitude, inInclusiveRange(12.0, 13.6));
+    expect(dakLak.center.longitude, inInclusiveRange(107.4, 109.5));
+  });
+
   testWidgets('tap_inside_hanoi_reports_its_code', (tester) async {
     final shapes = loadShapes();
     final tapped = <String>[];

@@ -10,9 +10,16 @@ import 'place_search_sheet.dart';
 /// A small map centred on [place] with its pin, so the user can see it is the right spot.
 /// Tapping it (when [onChanged] is set) opens the full map, where the pin can be moved.
 class PlacePreview extends ConsumerWidget {
-  const PlacePreview({super.key, required this.place, this.onChanged, this.height = 170});
+  const PlacePreview({
+    super.key,
+    required this.place,
+    this.provinceCode,
+    this.onChanged,
+    this.height = 170,
+  });
 
   final Place place;
+  final String? provinceCode;
   final ValueChanged<Place>? onChanged;
   final double height;
 
@@ -20,7 +27,12 @@ class PlacePreview extends ConsumerWidget {
     final position = LatLng(place.lat, place.lng);
     final picked = await Navigator.of(context).push<Place>(
       MaterialPageRoute(
-        builder: (_) => PinPickerScreen(start: position, name: place.name, zoom: 15),
+        builder: (_) => PinPickerScreen(
+          start: position,
+          name: place.name,
+          provinceCode: provinceCode,
+          zoom: 15,
+        ),
       ),
     );
     if (picked == null) return;

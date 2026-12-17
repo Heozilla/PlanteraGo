@@ -8,10 +8,12 @@ import 'package:planterago/features/map/location_service.dart';
 import 'package:planterago/features/map/map_view.dart';
 import 'package:planterago/features/map/markers.dart';
 import 'package:planterago/features/map/route_repository.dart';
+import 'package:planterago/features/provinces/geo.dart';
 import 'package:planterago/features/trips/trips_repository.dart';
 
 import '../../support/app_harness.dart';
 import '../itinerary/itinerary_test.dart' show FakeItineraryRepository, itemJson;
+import '../provinces/province_map_test.dart' show loadShapes;
 import '../trips/trips_test.dart' show FakeTripsRepository, tripJson;
 
 Map<String, dynamic> placedItem(String id, String start, double lat, {String kind = 'food'}) => {
@@ -64,6 +66,12 @@ Widget fakeMap(MapViewData data) => Column(
     for (final m in data.markers) Text('marker ${m.label} ${m.item.title}'),
     Text('route points ${data.route.length}'),
     Text('my location ${data.myLocationEnabled}'),
+    if (data.boundary.isNotEmpty) Text('boundary rings ${data.boundary.length}'),
+    if (data.fallbackBounds != null)
+      Text(
+        'fallback ${data.fallbackBounds!.southwest.latitude.toStringAsFixed(1)}..'
+        '${data.fallbackBounds!.northeast.latitude.toStringAsFixed(1)}',
+      ),
     for (final p in data.pins)
       Text('pin ${p.latitude} focus ${data.focus?.latitude} z${data.focusZoom}'),
   ],
@@ -189,6 +197,46 @@ void main() {
       location.grant = true;
       await tapMyLocation();
       expect(find.text('my location true'), findsOneWidget);
+    });
+
+    testWidgets('empty_trip_map_and_pin_picker_zoom_to_selected_province_boundary', (tester) async {
+      final shapes = loadShapes();
+      final dakLak = shapes.boundaryOf('66')!;
+      final expectedFallback =
+          'fallback ${dakLak.bounds.southwest.latitude.toStringAsFixed(1)}..'
+          '${dakLak.bounds.northeast.latitude.toStringAsFixed(1)}';
+      final h = AppHarness(
+        tester,
+        today: DateTime(2026, 12, 20),
+        overrides: [
+          itineraryRepositoryProvider.overrideWithValue(
+            FakeItineraryRepository(
+              trip: tripJson(id: 't1', province: '66'),
+              items: const [],
+            ),
+          ),
+          tripCacheProvider.overrideWithValue(MemoryTripCache()),
+          tripsRepositoryProvider.overrideWithValue(
+            FakeTripsRepository([tripJson(id: 't1', province: '66')]),
+          ),
+          provinceShapesProvider.overrideWith((ref) async => shapes),
+          mapViewBuilderProvider.overrideWithValue(fakeMap),
+        ],
+      );
+      await h.open('/trips/t1');
+      await h.tapText('Bản đồ');
+
+      expect(find.text('boundary rings ${dakLak.rings.length}'), findsOneWidget);
+      expect(find.text(expectedFallback), findsOneWidget);
+
+      await h.tapText('Lịch trình');
+      await h.tapKey('item.add');
+      await h.tapKey('item.place');
+      await h.tapKey('place.pin');
+
+      expect(find.text('boundary rings ${dakLak.rings.length}'), findsOneWidget);
+      expect(find.text(expectedFallback), findsOneWidget);
+      expect(find.textContaining('pin '), findsNothing);
     });
   });
 }
