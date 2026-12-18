@@ -18,9 +18,9 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
-Purpose = Literal["avatar", "trip_cover"]
+Purpose = Literal["avatar", "trip_cover", "journal"]
 
-PREFIXES: dict[str, str] = {"avatar": "avatars", "trip_cover": "covers"}
+PREFIXES: dict[str, str] = {"avatar": "avatars", "trip_cover": "covers", "journal": "journal"}
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_UPLOAD_BYTES = 2_000_000
 UPLOAD_URL_SECONDS = 600

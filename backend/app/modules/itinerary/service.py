@@ -219,6 +219,7 @@ async def changes(
         members_changed=trip.members_changed_at > since,
         expenses_changed=trip.expenses_changed_at > since,
         packing_changed=trip.packing_changed_at > since,
+        journal_changed=trip.journal_changed_at > since,
     )
     await session.commit()  # release the share lock
     return result

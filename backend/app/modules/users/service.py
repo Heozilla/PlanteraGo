@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.security import verify_password
 from app.models import (
+    JournalEntry,
     Province,
     RefreshToken,
     Trip,
@@ -213,8 +214,16 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
             members_changed_at=func.clock_timestamp(),
             expenses_changed_at=func.clock_timestamp(),
             packing_changed_at=func.clock_timestamp(),
+            journal_changed_at=func.clock_timestamp(),
         )
     )
+    # Journal entries are the user's own memories (photos): removed with the account.
+    entries = (
+        await session.scalars(select(JournalEntry).where(JournalEntry.author_id == user.id))
+    ).all()
+    for entry in entries:
+        files.extend(entry.photo_keys)
+        await session.delete(entry)
     files.append(user.avatar_key)
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
     await session.delete(user)
