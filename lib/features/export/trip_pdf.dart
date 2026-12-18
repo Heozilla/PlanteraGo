@@ -31,6 +31,15 @@ const _muted = PdfColor.fromInt(0xFF64748B);
 const _line = PdfColor.fromInt(0xFFE2E8F0);
 const _soft = PdfColor.fromInt(0xFFEEF5FF);
 
+/// Emoji and other symbols the embedded font lacks would print as empty boxes: drop them.
+String pdfText(String text) => text
+    .replaceAll(
+      RegExp(r'[\u{10000}-\u{10FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]', unicode: true),
+      '',
+    )
+    .replaceAll(RegExp(r'[ ]{2,}'), ' ')
+    .trim();
+
 /// "PlanteraGo - Đà Lạt cuối tuần.pdf", without characters file systems reject.
 String tripPdfFileName(String tripName) {
   final safe = tripName
@@ -73,13 +82,14 @@ Future<Uint8List> buildTripPdf(TripDetail detail, PdfFonts fonts, {DateTime? now
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text(it.title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                pw.Text(pdfText(it.title), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                 pw.Text(it.kind.label, style: const pw.TextStyle(color: _muted, fontSize: 9)),
                 if (place != null)
                   pw.Text(
                     [
-                      place.name,
-                      if (place.address != null && place.address != place.name) place.address!,
+                      pdfText(place.name),
+                      if (place.address != null && place.address != place.name)
+                        pdfText(place.address!),
                     ].join(' – '),
                     style: const pw.TextStyle(fontSize: 10),
                   ),
@@ -87,7 +97,7 @@ Future<Uint8List> buildTripPdf(TripDetail detail, PdfFonts fonts, {DateTime? now
                   pw.Padding(
                     padding: const pw.EdgeInsets.only(top: 2),
                     child: pw.Text(
-                      it.note!.trim(),
+                      pdfText(it.note!),
                       style: const pw.TextStyle(fontSize: 10, color: _muted),
                     ),
                   ),
@@ -106,12 +116,12 @@ Future<Uint8List> buildTripPdf(TripDetail detail, PdfFonts fonts, {DateTime? now
 
   final body = <pw.Widget>[
     pw.Text(
-      trip.name,
+      pdfText(trip.name),
       style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold, color: _blue),
     ),
     pw.SizedBox(height: 4),
     pw.Text('${formatDateRange(trip.startDate, trip.endDate)} · $province'),
-    if (trip.destination != null) pw.Text('Điểm đến: ${trip.destination!.name}'),
+    if (trip.destination != null) pw.Text('Điểm đến: ${pdfText(trip.destination!.name)}'),
     pw.Text(
       'Xuất lúc ${two(exportedAt.hour)}:${two(exportedAt.minute)} ${formatDate(exportedAt)}'
       '${detail.offline ? ' (từ bản lưu tạm, có thể chưa mới nhất)' : ''}',
@@ -167,6 +177,8 @@ Future<Uint8List> buildTripPdf(TripDetail detail, PdfFonts fonts, {DateTime? now
     pw.MultiPage(
       theme: theme,
       pageFormat: PdfPageFormat.a4,
+      // The default of 20 pages is too few for a long trip with many items.
+      maxPages: 500,
       margin: const pw.EdgeInsets.fromLTRB(36, 36, 36, 40),
       footer: (context) => pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,

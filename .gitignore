@@ -57,3 +57,9 @@ android/local.properties
 *.jks
 *.keystore
 backend/.env
+
+# Personal notes and local tool files: never commit
+HANDOFF.md
+huong-dan-tung-buoc.md
+.agents/
+*.xlsx

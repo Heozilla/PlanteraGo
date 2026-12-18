@@ -107,7 +107,8 @@ async def test_upload_url_requires_login(client: httpx.AsyncClient) -> None:
 
 async def test_upload_url_rate_limited(client: httpx.AsyncClient, auth: dict) -> None:
     body = {"purpose": "avatar", "content_type": "image/jpeg", "size": 1000}
-    for _ in range(30):
+    # 120 an hour: enough for 20 journal posts with 6 photos each.
+    for _ in range(120):
         assert (await client.post(UPLOAD_URL, json=body, headers=auth)).status_code == 200
 
     response = await client.post(UPLOAD_URL, json=body, headers=auth)

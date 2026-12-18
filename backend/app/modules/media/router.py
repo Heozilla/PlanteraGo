@@ -1,12 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
 
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser
 from app.core.errors import AppError
+from app.modules.journal import service as journal_service
 from app.modules.media.storage import (
     EXTENSIONS,
     MAX_UPLOAD_BYTES,
@@ -34,7 +35,7 @@ class UploadUrlOut(BaseModel):
 async def upload_url(
     body: UploadUrlIn, user: CurrentUser, session: DbSession, storage: Storage
 ) -> UploadUrlOut:
-    await rate_limit.hit(session, f"upload_url:user:{user.id}", limit=30, window_seconds=60 * 60)
+    await rate_limit.hit(session, f"upload_url:user:{user.id}", limit=120, window_seconds=60 * 60)
     if body.content_type not in EXTENSIONS:
         raise AppError("unsupported_media_type", "Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP", 400)
     if body.size > MAX_UPLOAD_BYTES:
@@ -45,3 +46,17 @@ async def upload_url(
         key=key,
         public_url=storage.public_url(key),
     )
+
+
+class DiscardIn(BaseModel):
+    keys: Annotated[list[Annotated[str, Field(max_length=255)]], Field(max_length=20)]
+
+
+@router.post("/discard", status_code=204)
+async def discard(
+    body: DiscardIn, user: CurrentUser, session: DbSession, storage: Storage
+) -> Response:
+    """Photos uploaded for a journal post that was then abandoned: delete them if unused."""
+    await rate_limit.hit(session, f"media_discard:user:{user.id}", limit=120, window_seconds=3600)
+    await journal_service.discard_unused_photos(session, storage, user, body.keys)
+    return Response(status_code=204)

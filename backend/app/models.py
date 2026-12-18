@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -212,6 +213,8 @@ class ItineraryItem(Base):
 
     __tablename__ = "itinerary_items"
     __table_args__ = (
+        # The changes feed reads "items of this trip updated after <since>" (migration 0007).
+        Index("ix_itinerary_items_trip_id_updated_at", "trip_id", "updated_at"),
         CheckConstraint(
             "kind IN ('sightseeing', 'food', 'transport', 'stay', 'other')", name="kind"
         ),

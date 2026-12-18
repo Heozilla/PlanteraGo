@@ -72,6 +72,17 @@ class ImageUploader {
     );
     return target['key'] as String;
   }
+
+  /// Best effort: deletes journal photos uploaded for a post that was then abandoned (the server
+  /// keeps any a post still uses). Errors are ignored.
+  Future<void> discard(List<String> keys) async {
+    if (keys.isEmpty) return;
+    try {
+      await _api.post<void>('/media/discard', data: {'keys': keys});
+    } on Object {
+      // Leftover files only cost storage.
+    }
+  }
 }
 
 final imageUploaderProvider = Provider<ImageUploader>((ref) {
