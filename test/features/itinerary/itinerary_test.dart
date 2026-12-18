@@ -282,6 +282,33 @@ void main() {
     expect(find.text('07:30\n08:00'), findsOneWidget);
   });
 
+  testWidgets('item_form_asks_before_discarding_typed_input', (tester) async {
+    final s = Setup(tester);
+    await s.open();
+
+    // Nothing typed: back closes the sheet straight away.
+    await s.harness.tapKey('item.add');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ItemFormSheet), findsNothing);
+
+    await s.harness.tapKey('item.add');
+    await s.harness.enter('item.title', 'Ăn sáng');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Bỏ thay đổi?'), findsOneWidget);
+
+    await tester.tap(find.text('Tiếp tục sửa'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ItemFormSheet), findsOneWidget);
+    expect(find.text('Ăn sáng'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await s.harness.tapKey('item.discard');
+    expect(find.byType(ItemFormSheet), findsNothing);
+  });
+
   testWidgets('add_button_only_on_itinerary_tab', (tester) async {
     final s = Setup(tester);
     await s.open();

@@ -73,8 +73,12 @@ void main() {
     final addButton = tester.widget<IconButton>(find.byKey(const Key('packing.add')));
     expect(addButton.style?.foregroundColor?.resolve(const {}), Colors.white);
     expect(addButton.style?.backgroundColor?.resolve(const {}), AppColors.blue);
+    // Nothing typed yet: the button is off.
+    expect(addButton.onPressed, isNull);
 
     await tester.enterText(find.byKey(const Key('packing.input')), '  Sạc dự phòng ');
+    await tester.pump();
+    expect(tester.widget<IconButton>(find.byKey(const Key('packing.add'))).onPressed, isNotNull);
     await tester.tap(find.byKey(const Key('packing.add')));
     await tester.pumpAndSettle();
     expect(find.text('Sạc dự phòng'), findsOneWidget);
