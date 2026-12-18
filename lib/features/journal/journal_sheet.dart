@@ -23,6 +23,8 @@ Future<bool?> showJournalSheet(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
+  // A swipe would close it without the "discard changes?" prompt that back/tap-outside get.
+  enableDrag: false,
   builder: (_) => JournalSheet(detail: detail, entry: entry),
 );
 
@@ -55,6 +57,12 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
   String? _error;
   late final String _initial;
 
+  /// Photos uploaded while this form was open; whichever the saved post does not use are
+  /// deleted when the form closes.
+  final _uploaded = <String>[];
+  bool _saved = false;
+  late final ImageUploader _uploader = ref.read(imageUploaderProvider);
+
   List<DateTime> get _days => widget.detail.trip.days;
 
   String _snapshot() => [_text.text, _day, _itemId, for (final p in _photos) p.key].join('|');
@@ -77,10 +85,16 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
       _day = _days.contains(today) ? today : _days.first;
     }
     _initial = _snapshot();
+    _uploader; // read now: ref cannot be used from dispose()
   }
 
   @override
   void dispose() {
+    final kept = _saved ? {for (final p in _photos) p.key} : const <String>{};
+    _uploader.discard([
+      for (final k in _uploaded)
+        if (!kept.contains(k)) k,
+    ]);
     _text.dispose();
     super.dispose();
   }
@@ -116,7 +130,8 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
       _error = null;
     });
     try {
-      final key = await ref.read(imageUploaderProvider).upload(file, purpose: 'journal');
+      final key = await _uploader.upload(file, purpose: 'journal');
+      _uploaded.add(key);
       if (mounted) setState(() => _photos.add(_Photo(key: key, path: file.path)));
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -151,6 +166,7 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
       } else {
         await controller.edit(entry, draft);
       }
+      _saved = true;
       navigator.pop(true);
     } on ApiError catch (e) {
       if (mounted) {

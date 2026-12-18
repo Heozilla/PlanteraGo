@@ -31,6 +31,13 @@ TÌM ĐỊA ĐIỂM VÀ XEM BẢN ĐỒ
 • Danh sách đồ cần mang dùng chung cho cả nhóm, đánh dấu món đã chuẩn bị.
 • Quỹ chung và ghi chi tiêu của nhóm: đặt mức quỹ dự kiến, ghi các khoản đã chi và xem số dư còn lại.
 
+NHẬT KÝ CHUYẾN ĐI
+• Viết kỷ niệm kèm ảnh cho từng ngày, gắn với địa điểm trong lịch trình.
+• Cả nhóm cùng xem lại khoảnh khắc đáng nhớ của chuyến đi.
+
+XUẤT LỊCH TRÌNH RA PDF
+• Lưu toàn bộ lịch trình thành file PDF để xem khi mất sóng, in ra hoặc gửi cho người thân.
+
 MỜI BẠN BÈ CÙNG LÊN LỊCH
 • Gửi link mời hoặc mã phòng qua Zalo, Messenger…
 • Chọn quyền cho người được mời: Chỉnh sửa hoặc Chỉ xem.

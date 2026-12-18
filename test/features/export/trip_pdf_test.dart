@@ -51,6 +51,11 @@ void main() {
     expect(bytes.length, greaterThan(5000));
   });
 
+  test('pdf_text_drops_emoji_the_font_lacks', () {
+    expect(pdfText('Ăn tối 🍜 ở chợ ❤️ đêm'), 'Ăn tối ở chợ đêm');
+    expect(pdfText('Hồ Xuân Hương'), 'Hồ Xuân Hương');
+  });
+
   test('pdf_file_name_is_safe', () {
     expect(tripPdfFileName('Đà Lạt / Huế: 3 ngày?'), 'PlanteraGo - Đà Lạt Huế 3 ngày.pdf');
     expect(tripPdfFileName('  '), 'PlanteraGo - Lich trinh.pdf');

@@ -4,7 +4,8 @@ optionally tied to an itinerary item. Authors edit their own entries; the owner 
 import uuid
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
+from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import TripAccess
@@ -77,15 +78,30 @@ async def _item_title(session: AsyncSession, trip: Trip, item_id: uuid.UUID) -> 
     return item.title
 
 
-def _check_photos(keys: list[str], user: User, already: set[str]) -> list[str]:
+async def _check_photos(
+    session: AsyncSession,
+    keys: list[str],
+    user: User,
+    already: set[str],
+    entry_id: uuid.UUID | None = None,
+) -> list[str]:
     unique = list(dict.fromkeys(keys))
-    for key in unique:
-        if key in already:
-            continue
+    new = [k for k in unique if k not in already]
+    for key in new:
         try:
             require_owned_key(key, "journal", user.id)
         except InvalidMediaKey:
             raise _validation("Ảnh không hợp lệ") from None
+    if new:
+        # One file per entry: deleting an entry deletes its photos, so they cannot be shared.
+        used = await session.scalar(
+            select(func.count())
+            .select_from(JournalEntry)
+            .where(JournalEntry.photo_keys.has_any(array(new)))
+            .where(JournalEntry.id != entry_id if entry_id else true())
+        )
+        if used:
+            raise _validation("Ảnh này đã dùng ở một bài nhật ký khác")
     return unique
 
 
@@ -115,7 +131,7 @@ async def create_entry(
     if (count or 0) >= MAX_ENTRIES:
         raise _validation(f"Nhật ký tối đa {MAX_ENTRIES} bài")
     _check_day(trip, body.day)
-    photos = _check_photos(body.photo_keys, user, set())
+    photos = await _check_photos(session, body.photo_keys, user, set())
     if not body.text and not photos:
         raise _validation("Hãy viết vài dòng hoặc thêm ít nhất một ảnh")
     place_name = await _item_title(session, trip, body.item_id) if body.item_id else None
@@ -148,12 +164,14 @@ async def update_entry(
     if entry.author_id != user.id or access.member.role == "viewer":
         raise _forbidden()
     fields = body.model_fields_set
-    if "day" in fields:
+    # Unchanged values are not re-checked: the linked item may since have been deleted, or the
+    # trip shortened, and the author must still be able to fix the text or photos.
+    if "day" in fields and body.day != entry.day:
         if body.day is None:
             raise _validation("Thiếu ngày")
         _check_day(trip, body.day)
         entry.day = body.day
-    if "item_id" in fields:
+    if "item_id" in fields and body.item_id != entry.item_id:
         entry.item_id = body.item_id
         entry.place_name = await _item_title(session, trip, body.item_id) if body.item_id else None
     if "text" in fields:
@@ -161,7 +179,7 @@ async def update_entry(
     removed: list[str] = []
     if "photo_keys" in fields:
         old = list(entry.photo_keys)
-        photos = _check_photos(body.photo_keys or [], user, set(old))
+        photos = await _check_photos(session, body.photo_keys or [], user, set(old), entry.id)
         removed = [k for k in old if k not in photos]
         entry.photo_keys = photos
     if not entry.text and not entry.photo_keys:
@@ -188,3 +206,26 @@ async def delete_entry(
     await session.commit()
     for key in photos:
         await delete_quietly(storage, key)
+
+
+async def discard_unused_photos(
+    session: AsyncSession, storage: ObjectStorage, user: User, keys: list[str]
+) -> None:
+    """Deletes photos the user uploaded for a journal post they then abandoned. Keys that are not
+    the user's own journal uploads, or that an entry uses, are left alone."""
+    mine = []
+    for key in dict.fromkeys(keys):
+        try:
+            require_owned_key(key, "journal", user.id)
+        except InvalidMediaKey:
+            continue
+        mine.append(key)
+    if not mine:
+        return
+    used_rows = await session.scalars(
+        select(JournalEntry.photo_keys).where(JournalEntry.photo_keys.has_any(array(mine)))
+    )
+    used = {k for keys_ in used_rows for k in keys_}
+    for key in mine:
+        if key not in used:
+            await delete_quietly(storage, key)

@@ -196,3 +196,77 @@ async def test_changes_feed_flags_journal(
     after = await changes(quiet["server_time"])
     assert after["journal_changed"] is True
     assert after["expenses_changed"] is False
+
+
+async def test_edit_still_works_after_item_deleted_or_trip_shortened(
+    client: httpx.AsyncClient, trip: dict, owner: User
+) -> None:
+    item = await add_item(client, trip, owner, "Hồ Xuân Hương")
+    entry = await add_entry(client, trip, owner, day="2027-01-03", item_id=item["id"])
+    deleted = await client.delete(
+        f"{TRIPS}/{trip['id']}/items/{item['id']}",
+        params={"version": item["version"]},
+        headers=auth_for(owner),
+    )
+    assert deleted.status_code == 204
+    trip_now = (await client.get(f"{TRIPS}/{trip['id']}", headers=auth_for(owner))).json()
+    shortened = await client.patch(
+        f"{TRIPS}/{trip['id']}",
+        json={"end_date": "2027-01-02", "version": trip_now["version"]},
+        headers=auth_for(owner),
+    )
+    assert shortened.status_code == 200, shortened.text
+
+    # The app sends the whole entry back; unchanged day and link are not re-checked.
+    edited = await client.patch(
+        url(trip, f"/{entry['id']}"),
+        json={"day": "2027-01-03", "item_id": item["id"], "text": "Sửa chữ", "photo_keys": []},
+        headers=auth_for(owner),
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["place_name"] == "Hồ Xuân Hương"
+    # Choosing a day outside the trip is still refused.
+    moved = await client.patch(
+        url(trip, f"/{entry['id']}"), json={"day": "2027-01-05"}, headers=auth_for(owner)
+    )
+    assert moved.status_code == 422
+
+
+async def test_photo_cannot_be_shared_between_entries(
+    client: httpx.AsyncClient, trip: dict, owner: User
+) -> None:
+    first = await add_entry(client, trip, owner, photo_keys=[photo(owner, "a")])
+    again = await client.post(
+        url(trip),
+        json={"day": "2027-01-02", "text": "x", "photo_keys": [photo(owner, "a")]},
+        headers=auth_for(owner),
+    )
+    assert again.status_code == 422
+    # Saving the same entry with its own photo is fine.
+    same = await client.patch(
+        url(trip, f"/{first['id']}"),
+        json={"text": "Sửa", "photo_keys": [photo(owner, "a"), photo(owner, "b")]},
+        headers=auth_for(owner),
+    )
+    assert same.status_code == 200, same.text
+
+
+async def test_discard_deletes_only_unused_own_uploads(
+    client: httpx.AsyncClient, session: AsyncSession, trip: dict, owner: User, storage: FakeStorage
+) -> None:
+    other = await make_user(session)
+    await add_entry(client, trip, owner, photo_keys=[photo(owner, "used")])
+    response = await client.post(
+        "/api/v1/media/discard",
+        json={
+            "keys": [
+                photo(owner, "used"),
+                photo(owner, "left"),
+                photo(other, "theirs"),
+                f"avatars/{owner.id}/a.jpg",
+            ]
+        },
+        headers=auth_for(owner),
+    )
+    assert response.status_code == 204
+    assert storage.deleted == [photo(owner, "left")]

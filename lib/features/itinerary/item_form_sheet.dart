@@ -28,6 +28,8 @@ Future<bool?> showItemForm(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
+  // A swipe would close it without the "discard changes?" prompt that back/tap-outside get.
+  enableDrag: false,
   builder: (context) => ItemFormSheet(
     tripId: tripId,
     days: days,
