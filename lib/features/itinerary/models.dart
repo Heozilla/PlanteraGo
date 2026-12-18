@@ -174,6 +174,7 @@ class ChangesPayload {
     required this.membersChanged,
     this.expensesChanged = false,
     this.packingChanged = false,
+    this.journalChanged = false,
   });
 
   /// Sent back unchanged as the next `since`.
@@ -184,6 +185,7 @@ class ChangesPayload {
   final bool membersChanged;
   final bool expensesChanged;
   final bool packingChanged;
+  final bool journalChanged;
 
   factory ChangesPayload.fromJson(Map<String, dynamic> json) => ChangesPayload(
     serverTime: json['server_time'] as String,
@@ -193,6 +195,7 @@ class ChangesPayload {
     membersChanged: json['members_changed'] as bool,
     expensesChanged: (json['expenses_changed'] as bool?) ?? false,
     packingChanged: (json['packing_changed'] as bool?) ?? false,
+    journalChanged: (json['journal_changed'] as bool?) ?? false,
   );
 }
 

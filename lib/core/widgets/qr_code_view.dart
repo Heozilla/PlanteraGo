@@ -12,10 +12,7 @@ class QrCodeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final qrCode = QrCode(
-      payload: QrPayload.fromString(data),
-      errorCorrectLevel: QrErrorCorrectLevel.medium,
-    );
+    final qrCode = QrCode.fromData(data: data, errorCorrectLevel: QrErrorCorrectLevel.M);
     final qrImage = QrImage(qrCode);
     return Container(
       padding: const EdgeInsets.all(14),

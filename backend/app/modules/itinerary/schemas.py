@@ -104,6 +104,7 @@ class ChangesOut(BaseModel):
     members_changed: bool
     expenses_changed: bool
     packing_changed: bool
+    journal_changed: bool = False
 
 
 Since = AwareDatetime

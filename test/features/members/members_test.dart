@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:planterago/core/api/api_error.dart';
@@ -96,6 +98,10 @@ class FakeSharer implements Sharer {
 
   @override
   Future<void> shareText(String text, {String? subject}) async => shared.add(text);
+
+  @override
+  Future<void> shareFile(Uint8List bytes, {required String name, required String mimeType}) async =>
+      shared.add(name);
 }
 
 class Setup {

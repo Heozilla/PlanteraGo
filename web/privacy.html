@@ -33,7 +33,7 @@
   <tr><td>Email</td><td>Khi đăng ký hoặc đăng nhập bằng Google</td><td>Đăng nhập, gửi mã đặt lại mật khẩu</td></tr>
   <tr><td>Mật khẩu</td><td>Khi đăng ký bằng email</td><td>Đăng nhập. Chỉ lưu dạng băm (argon2), không ai đọc được mật khẩu gốc</td></tr>
   <tr><td>Tên hiển thị, ảnh đại diện</td><td>Khi bạn đặt trong hồ sơ</td><td>Hiển thị cho các thành viên cùng chuyến đi</td></tr>
-  <tr><td>Nội dung chuyến đi: tên chuyến, ngày, điểm đến, ảnh bìa, mục lịch trình, ghi chú, chi phí dự kiến, đồ cần mang, quỹ và khoản chi tiêu chuyến đi, địa điểm đã chọn</td><td>Khi bạn tạo hoặc chỉnh sửa</td><td>Lưu và đồng bộ lịch trình cho các thành viên bạn đã mời</td></tr>
+  <tr><td>Nội dung chuyến đi: tên chuyến, ngày, điểm đến, ảnh bìa, mục lịch trình, ghi chú, chi phí dự kiến, đồ cần mang, quỹ và khoản chi tiêu chuyến đi, nhật ký chuyến đi (bài viết và ảnh kỷ niệm), địa điểm đã chọn</td><td>Khi bạn tạo hoặc chỉnh sửa</td><td>Lưu và đồng bộ lịch trình cho các thành viên bạn đã mời</td></tr>
   <tr><td>Tỉnh/thành đã đến</td><td>Khi bạn đánh dấu, hoặc khi một chuyến đi của bạn kết thúc</td><td>Hiển thị bản đồ tỉnh/thành đã đến trong hồ sơ</td></tr>
   <tr><td>Vị trí</td><td>Chỉ khi bạn bấm "vị trí của tôi" trên bản đồ và cho phép</td><td>Đưa bản đồ và kết quả tìm kiếm địa điểm về gần bạn. Không lưu lịch sử vị trí</td></tr>
   <tr><td>Từ khoá tìm địa điểm</td><td>Khi bạn tìm kiếm</td><td>Trả kết quả tìm kiếm. Chỉ đếm số lượt mỗi ngày để giới hạn chi phí, không lưu nội dung tìm kiếm gắn với bạn</td></tr>
@@ -48,7 +48,7 @@
 <ul>
   <li><strong>VIETMAP</strong> (maps.vietmap.vn): hiển thị bản đồ, tìm địa điểm, tính tuyến đường. Máy chủ của chúng tôi gửi từ khoá tìm kiếm và toạ độ địa điểm tới VIETMAP; ô bản đồ trong ứng dụng tải trực tiếp từ VIETMAP.</li>
   <li><strong>Google</strong> (Đăng nhập bằng Google): xác thực tài khoản Google khi bạn chọn đăng nhập bằng Google. Xem <a href="https://policies.google.com/privacy">Chính sách quyền riêng tư của Google</a>.</li>
-  <li><strong>Cloudflare</strong> (R2): lưu ảnh đại diện và ảnh bìa chuyến đi.</li>
+  <li><strong>Cloudflare</strong> (R2): lưu ảnh đại diện, ảnh bìa và ảnh nhật ký chuyến đi.</li>
   <li><strong>Nhà cung cấp email</strong> (Resend, resend.com): gửi email mã đặt lại mật khẩu.</li>
   <li><strong>Vercel</strong> (vercel.com): chạy máy chủ ứng dụng và trang web này.</li>
   <li><strong>Neon</strong> (neon.tech): lưu cơ sở dữ liệu tài khoản và chuyến đi (máy chủ đặt tại Singapore).</li>
@@ -61,7 +61,7 @@
   <li>Trong ứng dụng: tab <strong>Tôi</strong> → <strong>Xoá tài khoản</strong>.</li>
   <li>Trên web: <a href="/delete-account">trang xoá tài khoản</a>, kể cả khi bạn đã gỡ ứng dụng.</li>
 </ul>
-<p>Khi xoá, chúng tôi xoá ngay hồ sơ, email, mật khẩu, ảnh đại diện, danh sách tỉnh đã đến và mọi phiên đăng nhập. Chuyến đi bạn làm chủ được chuyển cho một thành viên khác; nếu chỉ có mình bạn thì chuyến đi và ảnh bìa bị xoá. Các mục lịch trình bạn đã thêm vào chuyến đi chung vẫn được giữ cho nhóm, nhưng không còn gắn với tên bạn (hiển thị "Người dùng đã xoá"). Bản sao lưu cơ sở dữ liệu (nếu có) tự hết hạn trong vòng 30 ngày.</p>
+<p>Khi xoá, chúng tôi xoá ngay hồ sơ, email, mật khẩu, ảnh đại diện, các bài nhật ký và ảnh nhật ký bạn đã đăng, danh sách tỉnh đã đến và mọi phiên đăng nhập. Chuyến đi bạn làm chủ được chuyển cho một thành viên khác; nếu chỉ có mình bạn thì chuyến đi và ảnh bìa bị xoá. Các mục lịch trình bạn đã thêm vào chuyến đi chung vẫn được giữ cho nhóm, nhưng không còn gắn với tên bạn (hiển thị "Người dùng đã xoá"). Bản sao lưu cơ sở dữ liệu (nếu có) tự hết hạn trong vòng 30 ngày.</p>
 
 <h2>5. Trẻ em</h2>
 <p>PlanteraGo không dành cho trẻ em dưới 13 tuổi và chúng tôi không cố ý thu thập dữ liệu của trẻ em.</p>

@@ -1,0 +1,190 @@
+"""Trip journal: members who can edit write memories (text and photos) for a trip day,
+optionally tied to an itinerary item. Authors edit their own entries; the owner may remove any."""
+
+import uuid
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.deps import TripAccess
+from app.core.errors import AppError
+from app.models import ItineraryItem, JournalEntry, Trip, User
+from app.modules.itinerary.service import lock_trip_for_write
+from app.modules.journal.schemas import JournalCreate, JournalOut, JournalUpdate
+from app.modules.media.storage import (
+    InvalidMediaKey,
+    ObjectStorage,
+    delete_quietly,
+    require_owned_key,
+)
+
+MAX_ENTRIES = 500
+DELETED_USER_NAME = "Người dùng đã xoá"
+
+
+def entry_not_found() -> AppError:
+    return AppError("journal_not_found", "Không tìm thấy bài nhật ký này", 404)
+
+
+def _validation(message: str) -> AppError:
+    return AppError("validation_error", message, 422)
+
+
+def _forbidden() -> AppError:
+    return AppError("forbidden", "Bạn không có quyền sửa bài nhật ký này", 403)
+
+
+def _out(
+    storage: ObjectStorage, entry: JournalEntry, author_name: str | None, access: TripAccess
+) -> JournalOut:
+    mine = entry.author_id == access.member.user_id
+    return JournalOut(
+        id=entry.id,
+        day=entry.day,
+        item_id=entry.item_id,
+        place_name=entry.place_name,
+        text=entry.text,
+        photo_keys=list(entry.photo_keys),
+        photo_urls=[storage.public_url(k) for k in entry.photo_keys],
+        author_name=author_name or DELETED_USER_NAME,
+        mine=mine,
+        can_delete=mine or access.member.role == "owner",
+        created_at=entry.created_at,
+    )
+
+
+async def _get(session: AsyncSession, access: TripAccess, entry_id: str) -> JournalEntry:
+    try:
+        eid = uuid.UUID(entry_id)
+    except ValueError:
+        raise entry_not_found() from None
+    entry = await session.get(JournalEntry, eid)
+    if entry is None or entry.trip_id != access.trip.id:
+        raise entry_not_found()
+    return entry
+
+
+def _check_day(trip: Trip, day: date) -> None:
+    if not (trip.start_date <= day <= trip.end_date):
+        raise _validation("Ngày phải nằm trong thời gian chuyến đi")
+
+
+async def _item_title(session: AsyncSession, trip: Trip, item_id: uuid.UUID) -> str:
+    item = await session.get(ItineraryItem, item_id)
+    if item is None or item.trip_id != trip.id or item.deleted_at is not None:
+        raise _validation("Địa điểm không thuộc lịch trình của chuyến đi")
+    return item.title
+
+
+def _check_photos(keys: list[str], user: User, already: set[str]) -> list[str]:
+    unique = list(dict.fromkeys(keys))
+    for key in unique:
+        if key in already:
+            continue
+        try:
+            require_owned_key(key, "journal", user.id)
+        except InvalidMediaKey:
+            raise _validation("Ảnh không hợp lệ") from None
+    return unique
+
+
+async def list_entries(
+    session: AsyncSession, storage: ObjectStorage, access: TripAccess
+) -> list[JournalOut]:
+    rows = await session.execute(
+        select(JournalEntry, User.display_name)
+        .outerjoin(User, User.id == JournalEntry.author_id)
+        .where(JournalEntry.trip_id == access.trip.id)
+        .order_by(JournalEntry.day, JournalEntry.created_at, JournalEntry.id)
+    )
+    return [_out(storage, entry, name, access) for entry, name in rows]
+
+
+async def create_entry(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    access: TripAccess,
+    user: User,
+    body: JournalCreate,
+) -> JournalOut:
+    trip = await lock_trip_for_write(session, access.trip.id)
+    count = await session.scalar(
+        select(func.count()).select_from(JournalEntry).where(JournalEntry.trip_id == trip.id)
+    )
+    if (count or 0) >= MAX_ENTRIES:
+        raise _validation(f"Nhật ký tối đa {MAX_ENTRIES} bài")
+    _check_day(trip, body.day)
+    photos = _check_photos(body.photo_keys, user, set())
+    if not body.text and not photos:
+        raise _validation("Hãy viết vài dòng hoặc thêm ít nhất một ảnh")
+    place_name = await _item_title(session, trip, body.item_id) if body.item_id else None
+    entry = JournalEntry(
+        trip_id=trip.id,
+        author_id=user.id,
+        day=body.day,
+        item_id=body.item_id,
+        place_name=place_name,
+        text=body.text,
+        photo_keys=photos,
+    )
+    session.add(entry)
+    trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
+    await session.commit()
+    await session.refresh(entry)
+    return _out(storage, entry, user.display_name, access)
+
+
+async def update_entry(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    access: TripAccess,
+    user: User,
+    entry_id: str,
+    body: JournalUpdate,
+) -> JournalOut:
+    trip = await lock_trip_for_write(session, access.trip.id)
+    entry = await _get(session, access, entry_id)
+    if entry.author_id != user.id or access.member.role == "viewer":
+        raise _forbidden()
+    fields = body.model_fields_set
+    if "day" in fields:
+        if body.day is None:
+            raise _validation("Thiếu ngày")
+        _check_day(trip, body.day)
+        entry.day = body.day
+    if "item_id" in fields:
+        entry.item_id = body.item_id
+        entry.place_name = await _item_title(session, trip, body.item_id) if body.item_id else None
+    if "text" in fields:
+        entry.text = body.text or ""
+    removed: list[str] = []
+    if "photo_keys" in fields:
+        old = list(entry.photo_keys)
+        photos = _check_photos(body.photo_keys or [], user, set(old))
+        removed = [k for k in old if k not in photos]
+        entry.photo_keys = photos
+    if not entry.text and not entry.photo_keys:
+        raise _validation("Hãy viết vài dòng hoặc thêm ít nhất một ảnh")
+    entry.updated_at = func.clock_timestamp()  # type: ignore[assignment]
+    trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
+    await session.commit()
+    await session.refresh(entry)
+    for key in removed:
+        await delete_quietly(storage, key)
+    return _out(storage, entry, user.display_name, access)
+
+
+async def delete_entry(
+    session: AsyncSession, storage: ObjectStorage, access: TripAccess, user: User, entry_id: str
+) -> None:
+    trip = await lock_trip_for_write(session, access.trip.id)
+    entry = await _get(session, access, entry_id)
+    if entry.author_id != user.id and access.member.role != "owner":
+        raise _forbidden()
+    photos = list(entry.photo_keys)
+    await session.delete(entry)
+    trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
+    await session.commit()
+    for key in photos:
+        await delete_quietly(storage, key)

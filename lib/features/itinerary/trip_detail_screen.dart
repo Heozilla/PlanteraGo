@@ -4,13 +4,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
 import '../../core/format.dart';
+import '../../core/share.dart';
 import '../../core/theme/app_colors.dart';
 import '../provinces/provinces.dart';
 import '../trips/trips_repository.dart';
 
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 
+import '../journal/journal_sheet.dart';
+import '../journal/journal_tab.dart';
 import '../expenses/expense_sheets.dart';
+import '../export/trip_pdf.dart';
 import '../expenses/expenses_tab.dart';
 import '../map/trip_map_tab.dart';
 import '../members/members_tab.dart';
@@ -35,6 +39,25 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   late final ChangesPoller _poller = ChangesPoller(onPoll: _poll);
   int? _dayIndex;
   bool _leaving = false;
+  bool _exporting = false;
+
+  /// Builds the itinerary PDF from what is on screen (works offline) and opens the share sheet,
+  /// where the user saves it to the phone or sends it to the group.
+  Future<void> _exportPdf(TripDetail detail) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    try {
+      final fonts = await ref.read(pdfFontsProvider.future);
+      final bytes = await buildTripPdf(detail, fonts);
+      await ref
+          .read(sharerProvider)
+          .shareFile(bytes, name: tripPdfFileName(detail.trip.name), mimeType: 'application/pdf');
+    } on Object {
+      messenger.showSnackBar(const SnackBar(content: Text('Không tạo được file PDF, thử lại sau')));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -136,7 +159,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   Widget _loaded(TripDetail detail) {
     _dayIndex ??= _initialDay(detail);
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Builder(builder: (context) => _scaffold(context, detail)),
     );
   }
@@ -172,6 +195,17 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('trip.exportPdf'),
+            tooltip: 'Xuất PDF',
+            onPressed: _exporting ? null : () => _exportPdf(detail),
+            icon: _exporting
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.picture_as_pdf_outlined, color: AppColors.blue),
+          ),
           if (detail.canEdit)
             Padding(
               padding: const EdgeInsets.only(right: 8),
@@ -202,7 +236,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 borderRadius: BorderRadius.circular(999),
               ),
               indicatorSize: TabBarIndicatorSize.tab,
-              // Five labels share the pill: shrink-to-fit keeps every tab single-line.
+              // Six labels share the pill: shrink-to-fit keeps every tab single-line.
               labelPadding: const EdgeInsets.symmetric(horizontal: 2),
               dividerColor: Colors.transparent,
               labelColor: Colors.white,
@@ -225,6 +259,10 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 Tab(
                   height: 36,
                   child: FittedBox(fit: BoxFit.scaleDown, child: Text('Chi tiêu')),
+                ),
+                Tab(
+                  height: 36,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('Nhật ký')),
                 ),
                 Tab(
                   height: 36,
@@ -254,6 +292,14 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                     onPressed: () => _addExpense(detail),
                     icon: const Icon(Icons.add),
                     label: const Text('Thêm chi tiêu'),
+                  );
+                }
+                if (tabs.index == 4 && !detail.offline) {
+                  return FloatingActionButton.extended(
+                    key: const Key('journal.add'),
+                    onPressed: () => showJournalSheet(context, detail: detail),
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Viết nhật ký'),
                   );
                 }
                 return const SizedBox.shrink();
@@ -299,6 +345,7 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
                 TripMapTab(detail: detail),
                 PackingTab(detail: detail),
                 ExpensesTab(detail: detail),
+                JournalTab(detail: detail),
                 MembersTab(detail: detail),
               ],
             ),
