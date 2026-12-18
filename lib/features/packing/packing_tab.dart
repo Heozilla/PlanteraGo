@@ -94,17 +94,20 @@ class _PackingTabState extends ConsumerState<PackingTab> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton.filled(
-                  key: const Key('packing.add'),
-                  tooltip: 'Thêm',
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.blue,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: AppColors.border,
-                    disabledForegroundColor: AppColors.textMuted,
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _input,
+                  builder: (context, value, _) => IconButton.filled(
+                    key: const Key('packing.add'),
+                    tooltip: 'Thêm',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.blue,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: AppColors.border,
+                      disabledForegroundColor: AppColors.textMuted,
+                    ),
+                    onPressed: _adding || value.text.trim().isEmpty ? null : _add,
+                    icon: const Icon(Icons.add),
                   ),
-                  onPressed: _adding ? null : _add,
-                  icon: const Icon(Icons.add),
                 ),
               ],
             ),

@@ -132,6 +132,24 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
   bool _busy = false;
   String? _error;
 
+  /// The form as it opened, to ask before throwing away what the user typed.
+  late final String _initial;
+
+  String _snapshot() => [
+    _title.text,
+    _note.text,
+    _cost.text,
+    _day,
+    _start,
+    _end,
+    _kind,
+    _place?.name,
+    _place?.lat,
+    _place?.lng,
+  ].join('|');
+
+  bool get _dirty => _snapshot() != _initial;
+
   @override
   void initState() {
     super.initState();
@@ -142,6 +160,35 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
     } else {
       _start = _suggestFor(_day);
     }
+    _initial = _snapshot();
+  }
+
+  /// Back button or a tap outside the sheet: close straight away unless something was typed.
+  Future<void> _onPopBlocked() async {
+    final navigator = Navigator.of(context);
+    if (!_dirty) {
+      navigator.pop();
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Bỏ thay đổi?'),
+        content: const Text('Những gì bạn vừa nhập cho mục này sẽ không được lưu.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Tiếp tục sửa'),
+          ),
+          FilledButton(
+            key: const Key('item.discard'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Bỏ'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) navigator.pop();
   }
 
   /// A new item starts after the day's last item (see [suggestedStart]).
@@ -322,163 +369,171 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
   @override
   Widget build(BuildContext context) {
     final editing = _item != null;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                editing ? 'Sửa mục lịch trình' : 'Thêm mục lịch trình',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              FormErrorBanner(_error),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final kind in ItemKind.values)
-                    ChoiceChip(
-                      avatar: Icon(kind.icon, size: 18),
-                      label: Text(kind.label),
-                      selected: _kind == kind,
-                      onSelected: _busy ? null : (_) => setState(() => _kind = kind),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              AppTextField(
-                key: const Key('item.title'),
-                controller: _title,
-                label: 'Tiêu đề',
-                icon: Icons.title,
-                maxLength: 120,
-                enabled: !_busy,
-                validator: (v) => (v ?? '').trim().isEmpty ? 'Vui lòng nhập tiêu đề' : null,
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<DateTime>(
-                initialValue: _day,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Ngày',
-                  prefixIcon: Icon(Icons.event),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) _onPopBlocked();
+      },
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  editing ? 'Sửa mục lịch trình' : 'Thêm mục lịch trình',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                items: [
-                  for (var i = 0; i < widget.days.length; i++)
-                    DropdownMenuItem(
-                      value: widget.days[i],
-                      child: Text(dayLabel(i, widget.days[i]), overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 16),
+                FormErrorBanner(_error),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final kind in ItemKind.values)
+                      ChoiceChip(
+                        avatar: Icon(kind.icon, size: 18),
+                        label: Text(kind.label),
+                        selected: _kind == kind,
+                        onSelected: _busy ? null : (_) => setState(() => _kind = kind),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                AppTextField(
+                  key: const Key('item.title'),
+                  controller: _title,
+                  label: 'Tiêu đề',
+                  icon: Icons.title,
+                  maxLength: 120,
+                  enabled: !_busy,
+                  validator: (v) => (v ?? '').trim().isEmpty ? 'Vui lòng nhập tiêu đề' : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<DateTime>(
+                  initialValue: _day,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Ngày',
+                    prefixIcon: Icon(Icons.event),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
+                  ),
+                  items: [
+                    for (var i = 0; i < widget.days.length; i++)
+                      DropdownMenuItem(
+                        value: widget.days[i],
+                        child: Text(dayLabel(i, widget.days[i]), overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (d) => setState(() {
+                          _day = d ?? _day;
+                          if (_item == null && !_timeTouched) _start = _suggestFor(_day);
+                        }),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _TimeField(
+                        key: const Key('item.start'),
+                        label: 'Bắt đầu',
+                        value: '$_start',
+                        onTap: _busy
+                            ? null
+                            : () async {
+                                final t = await _pickTime(_start);
+                                if (t != null) setTimes(t, _end);
+                              },
+                      ),
                     ),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (d) => setState(() {
-                        _day = d ?? _day;
-                        if (_item == null && !_timeTouched) _start = _suggestFor(_day);
-                      }),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _TimeField(
-                      key: const Key('item.start'),
-                      label: 'Bắt đầu',
-                      value: '$_start',
-                      onTap: _busy
-                          ? null
-                          : () async {
-                              final t = await _pickTime(_start);
-                              if (t != null) setTimes(t, _end);
-                            },
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _TimeField(
+                        key: const Key('item.end'),
+                        label: 'Kết thúc',
+                        value: _end?.toString(),
+                        onTap: _busy
+                            ? null
+                            : () async {
+                                final t = await _pickTime(_end ?? _start);
+                                if (t != null) setTimes(_start, t);
+                              },
+                        onClear: _end == null || _busy ? null : () => setTimes(_start, null),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_place == null)
+                  OutlinedButton.icon(
+                    key: const Key('item.place'),
+                    onPressed: _busy ? null : _pickPlace,
+                    icon: const Icon(Icons.add_location_alt_outlined),
+                    label: const Text('Thêm địa điểm'),
+                  ),
+                if (_place != null) ...[
+                  ListTile(
+                    onTap: _busy ? null : _pickPlace,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.place_outlined),
+                    title: Text(_place!.name),
+                    subtitle: _place!.address == null ? null : Text(_place!.address!),
+                    trailing: IconButton(
+                      tooltip: 'Bỏ địa điểm',
+                      onPressed: _busy ? null : () => setState(() => _place = null),
+                      icon: const Icon(Icons.close),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _TimeField(
-                      key: const Key('item.end'),
-                      label: 'Kết thúc',
-                      value: _end?.toString(),
-                      onTap: _busy
-                          ? null
-                          : () async {
-                              final t = await _pickTime(_end ?? _start);
-                              if (t != null) setTimes(_start, t);
-                            },
-                      onClear: _end == null || _busy ? null : () => setTimes(_start, null),
-                    ),
+                  PlacePreview(
+                    place: _place!,
+                    provinceCode: widget.provinceCode,
+                    onChanged: _busy ? null : (place) => setState(() => _place = place),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              if (_place == null)
-                OutlinedButton.icon(
-                  key: const Key('item.place'),
-                  onPressed: _busy ? null : _pickPlace,
-                  icon: const Icon(Icons.add_location_alt_outlined),
-                  label: const Text('Thêm địa điểm'),
+                const SizedBox(height: 12),
+                AppTextField(
+                  key: const Key('item.note'),
+                  controller: _note,
+                  label: 'Ghi chú (không bắt buộc)',
+                  icon: Icons.notes,
+                  enabled: !_busy,
                 ),
-              if (_place != null) ...[
-                ListTile(
-                  onTap: _busy ? null : _pickPlace,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.place_outlined),
-                  title: Text(_place!.name),
-                  subtitle: _place!.address == null ? null : Text(_place!.address!),
-                  trailing: IconButton(
-                    tooltip: 'Bỏ địa điểm',
-                    onPressed: _busy ? null : () => setState(() => _place = null),
-                    icon: const Icon(Icons.close),
+                const SizedBox(height: 12),
+                AppTextField(
+                  key: const Key('item.cost'),
+                  controller: _cost,
+                  label: 'Chi phí dự kiến, VND (không bắt buộc)',
+                  icon: Icons.payments_outlined,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [VndInputFormatter()],
+                  enabled: !_busy,
+                ),
+                const SizedBox(height: 20),
+                PrimaryButton(
+                  key: const Key('item.save'),
+                  label: editing ? 'Lưu' : 'Thêm vào lịch trình',
+                  busy: _busy,
+                  onPressed: _save,
+                ),
+                if (editing) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    key: const Key('item.delete'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: _busy ? null : _delete,
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Xoá mục'),
                   ),
-                ),
-                PlacePreview(
-                  place: _place!,
-                  provinceCode: widget.provinceCode,
-                  onChanged: _busy ? null : (place) => setState(() => _place = place),
-                ),
+                ],
               ],
-              const SizedBox(height: 12),
-              AppTextField(
-                key: const Key('item.note'),
-                controller: _note,
-                label: 'Ghi chú (không bắt buộc)',
-                icon: Icons.notes,
-                enabled: !_busy,
-              ),
-              const SizedBox(height: 12),
-              AppTextField(
-                key: const Key('item.cost'),
-                controller: _cost,
-                label: 'Chi phí dự kiến, VND (không bắt buộc)',
-                icon: Icons.payments_outlined,
-                keyboardType: TextInputType.number,
-                inputFormatters: [VndInputFormatter()],
-                enabled: !_busy,
-              ),
-              const SizedBox(height: 20),
-              PrimaryButton(
-                key: const Key('item.save'),
-                label: editing ? 'Lưu' : 'Thêm vào lịch trình',
-                busy: _busy,
-                onPressed: _save,
-              ),
-              if (editing) ...[
-                const SizedBox(height: 8),
-                TextButton.icon(
-                  key: const Key('item.delete'),
-                  style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-                  onPressed: _busy ? null : _delete,
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Xoá mục'),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

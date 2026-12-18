@@ -53,6 +53,11 @@ final mapViewBuilderProvider = Provider<MapViewBuilder>(
       (data) => VietmapView(data: data),
 );
 
+/// The bundled outline is simplified for the whole-country map; drawn over street-level detail it
+/// cuts through towns. Show it only while the map frames the whole province (nothing to zoom to).
+bool showProvinceBoundary(MapViewData d) =>
+    d.boundary.isNotEmpty && d.markers.isEmpty && d.pins.isEmpty && d.focus == null;
+
 /// Centre of Vietnam, shown when there is nothing to fit.
 const vietnamCenter = LatLng(16.0, 106.5);
 
@@ -66,9 +71,32 @@ class VietmapView extends StatefulWidget {
   State<VietmapView> createState() => _VietmapViewState();
 }
 
-class _VietmapViewState extends State<VietmapView> {
+class _VietmapViewState extends State<VietmapView> with WidgetsBindingObserver {
   MapLibreMapController? _controller;
   bool _styleReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// After a system dialog or another app covered the map, MapLibre can show a black surface until
+  /// the next render; nudging the camera by an invisible amount forces one.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    Future<void>.delayed(const Duration(milliseconds: 300), () async {
+      final controller = _controller;
+      if (!mounted || controller == null || !_styleReady) return;
+      try {
+        await controller.moveCamera(CameraUpdate.zoomBy(0.0001));
+        await controller.moveCamera(CameraUpdate.zoomBy(-0.0001));
+      } on Object {
+        // The map was disposed meanwhile.
+      }
+    });
+  }
 
   @override
   void didUpdateWidget(VietmapView old) {
@@ -96,7 +124,8 @@ class _VietmapViewState extends State<VietmapView> {
     '|',
     for (final r in d.route) '$r',
     '|',
-    '${d.boundary.length}:${d.boundary.isEmpty || d.boundary.first.isEmpty ? '' : d.boundary.first.first}',
+    if (showProvinceBoundary(d))
+      '${d.boundary.length}:${d.boundary.first.isEmpty ? '' : d.boundary.first.first}',
   ].join(',');
 
   void _onCircleTapped(Circle circle) {
@@ -116,7 +145,7 @@ class _VietmapViewState extends State<VietmapView> {
     await controller.clearLines();
     await controller.clearCircles();
     await controller.clearSymbols();
-    for (final ring in data.boundary) {
+    for (final ring in showProvinceBoundary(data) ? data.boundary : const <List<LatLng>>[]) {
       if (ring.length < 3) continue;
       await controller.addFill(
         FillOptions(geometry: [ring], fillColor: '#0066FA', fillOpacity: 0.07),
@@ -207,6 +236,7 @@ class _VietmapViewState extends State<VietmapView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.onCircleTapped.remove(_onCircleTapped);
     super.dispose();
   }
