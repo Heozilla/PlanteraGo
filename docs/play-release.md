@@ -113,6 +113,12 @@ Tài khoản nhà phát triển cá nhân tạo sau tháng 11/2023 phải chạy
 
 ## 7. Danh sách kiểm tra trước mỗi lần tải bản lên
 
+Khi triển khai điều khoản lần đầu, kiểm tra trang `/terms`, chạy migration `0015` rồi triển khai API
+và kiểm tra `GET /api/v1/me` với tài khoản thử. Tài khoản cũ chưa có xác nhận. Bản 1.0.10
+không có màn hình đồng ý nên người dùng chưa xác nhận sẽ cần cập nhật ứng dụng để chia sẻ nội dung.
+Khi thay đổi quy tắc, tăng phiên bản trong `web/terms.html` và `backend/app/core/terms.py` cùng đợt.
+Ứng dụng gửi phiên bản đã hiển thị đến `POST /api/v1/me/terms/accept` sau khi người dùng xác nhận.
+
 - [ ] Backend production chạy (`docs/deploy.md` mục 9), app build với `API_BASE_URL` của production.
 - [ ] Đã tăng `version` trong `pubspec.yaml`.
 - [ ] `flutter analyze` và `flutter test` không lỗi; backend `uv run pytest -q` xanh.

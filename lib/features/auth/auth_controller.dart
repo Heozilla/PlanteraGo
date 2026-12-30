@@ -17,11 +17,25 @@ class AuthController extends AsyncNotifier<Me?> {
   @override
   Future<Me?> build() async {
     final cache = ref.read(tripCacheProvider);
-    final sub = ref.watch(sessionEventsProvider).expired.listen((_) {
+    final events = ref.watch(sessionEventsProvider);
+    final sub = events.expired.listen((_) {
       unawaited(cache.setUser(null));
       state = const AsyncData(null);
     });
     ref.onDispose(sub.cancel);
+    final terms = events.termsRequired.listen((version) {
+      final me = state.value;
+      if (me == null || version < (me.termsVersion ?? 0)) return;
+      state = AsyncData(
+        Me.fromJson({
+          ...me.toJson(),
+          'terms_version': version,
+          'accepted_terms_version': null,
+          'terms_accepted_at': null,
+        }),
+      );
+    });
+    ref.onDispose(terms.cancel);
 
     final user = await _restore();
     await cache.setUser(user?.id);
@@ -59,8 +73,12 @@ class AuthController extends AsyncNotifier<Me?> {
 
   Future<void> refreshMe() async {
     final me = await ref.read(authRepositoryProvider).me();
-    await ref.read(tokenStoreProvider).saveUser(me);
-    state = AsyncData(me);
+    if (state.value?.id == me.id) await setMe(me);
+  }
+
+  Future<void> acceptTerms(int version) async {
+    final me = await ref.read(authRepositoryProvider).acceptTerms(version);
+    if (state.value?.id == me.id && state.value?.termsVersion == version) await setMe(me);
   }
 
   /// After the profile changed on the server.

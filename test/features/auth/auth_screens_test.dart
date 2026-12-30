@@ -17,9 +17,23 @@ class FakeAuthRepository implements AuthRepository {
   final calls = <String>[];
   ApiError? loginError;
   ApiError? resetError;
+  ApiError? termsError;
+  bool needsTerms = false;
   Me? meOverride;
 
-  TokenPair _pair(String name) => TokenPair.fromJson(tokenPairJson(name: name));
+  TokenPair _pair(String name) => TokenPair.fromJson({
+    ...tokenPairJson(name: name),
+    if (needsTerms)
+      'user': {...meJson(name: name), 'accepted_terms_version': null, 'terms_accepted_at': null},
+  });
+
+  @override
+  Future<Me> acceptTerms(int version) async {
+    calls.add('terms $version');
+    if (termsError != null) throw termsError!;
+    needsTerms = false;
+    return _pair('An').user;
+  }
 
   @override
   Future<TokenPair> login(String email, String password) async {
@@ -105,6 +119,7 @@ class Harness {
 
   Future<void> tapKey(String key) async {
     await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
   }
@@ -181,8 +196,9 @@ void main() {
     expect(h.repo.calls, isEmpty);
   });
 
-  testWidgets('register_success_navigates_to_trips', (tester) async {
+  testWidgets('registration requires explicit acceptance before opening trips', (tester) async {
     final h = Harness(tester);
+    h.repo.needsTerms = true;
     await h.open('/login');
     await h.tapKey('login.toRegister');
     expect(h.location, startsWith('/register'));
@@ -194,7 +210,34 @@ void main() {
     await h.tapKey('register.submit');
 
     expect(h.repo.calls, ['register binh@example.com matkhau123 Bình']);
+    expect(h.location, startsWith('/terms'));
+    final accept = find.descendant(
+      of: find.byKey(const Key('terms.accept')),
+      matching: find.byType(FilledButton),
+    );
+    expect(tester.widget<FilledButton>(accept).onPressed, isNull);
+    await h.tapKey('terms.check');
+    await h.tapKey('terms.accept');
+    expect(h.repo.calls.last, 'terms 1');
     expect(h.location, '/trips');
+  });
+
+  testWidgets('Google sign-in keeps an invitation through a failed acceptance and retry', (
+    tester,
+  ) async {
+    final h = Harness(tester);
+    h.repo.needsTerms = true;
+    h.repo.termsError = ApiError.network;
+    await h.open('/join?code=ABC234');
+    await h.tapKey('login.google');
+    expect(h.location, startsWith('/terms'));
+    await h.tapKey('terms.check');
+    await h.tapKey('terms.accept');
+    expect(find.text(ApiError.network.message), findsOneWidget);
+    expect(h.location, startsWith('/terms'));
+    h.repo.termsError = null;
+    await h.tapKey('terms.accept');
+    expect(h.location, '/trips/join?code=ABC234');
   });
 
   testWidgets('forgot_flow_two_steps', (tester) async {

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser, TripAccess, require_trip_role
+from app.core.terms import require_terms
 from app.modules.itinerary import service
 from app.modules.itinerary.schemas import ChangesOut, ItemCreate, ItemOut, ItemUpdate, Since
 from app.modules.media.storage import Storage
@@ -20,7 +21,7 @@ async def list_items(access: Viewer, session: DbSession) -> list[ItemOut]:
     return await service.list_items(session, access)
 
 
-@router.post("/items", status_code=201)
+@router.post("/items", status_code=201, dependencies=[Depends(require_terms)])
 async def create_item(
     body: ItemCreate, access: Editor, user: CurrentUser, session: DbSession
 ) -> ItemOut:
@@ -28,7 +29,7 @@ async def create_item(
     return await service.create_item(session, access, user, body)
 
 
-@router.patch("/items/{item_id}")
+@router.patch("/items/{item_id}", dependencies=[Depends(require_terms)])
 async def update_item(
     item_id: str, body: ItemUpdate, access: Editor, session: DbSession
 ) -> ItemOut:

@@ -113,18 +113,54 @@ class Harness {
 
   Future<void> tapKey(String key) async {
     await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
   }
 
   Future<void> tapText(String text) async {
+    if (find.text(text).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.text(text),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
     await tester.ensureVisible(find.text(text).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text(text).last);
     await tester.pumpAndSettle();
   }
 }
 
 void main() {
+  testWidgets('old account can defer, read policies and delete without accepting', (tester) async {
+    final user = Me.fromJson({...meJson(), 'terms_version': 2});
+    final h = Harness(tester, user);
+    await h.open('/trips/new');
+    expect(h.location, startsWith('/terms'));
+    await h.tapKey('terms.read');
+    expect(h.links.opened.last, Uri.parse('$publicWebUrl/terms'));
+    await h.tapKey('terms.later');
+    expect(h.location, '/me');
+    await h.tapText('Chính sách quyền riêng tư');
+    expect(h.links.opened.last, Uri.parse('$publicWebUrl/privacy'));
+    await h.tapText('Điều khoản sử dụng');
+    expect(h.location, startsWith('/terms'));
+    await h.tapKey('terms.later');
+    await h.tapText('Xoá tài khoản');
+    expect(h.location, '/me/delete');
+    expect(h.auth.calls.where((c) => c.startsWith('terms')), isEmpty);
+  });
+
+  testWidgets('accepted account can re-open the terms without a new prompt', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+    await h.tapText('Điều khoản sử dụng');
+    expect(h.links.opened.last, Uri.parse('$publicWebUrl/terms'));
+    expect(h.location, '/me');
+  });
+
   testWidgets('me screen shows profile and actions', (tester) async {
     final h = Harness(tester, me(name: 'Bình'));
     await h.open();
@@ -134,6 +170,11 @@ void main() {
     expect(find.text('Tỉnh/thành đã đến'), findsOneWidget);
     expect(find.text('Đổi mật khẩu'), findsOneWidget);
     expect(find.text('Đăng xuất'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Xoá tài khoản'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Xoá tài khoản'), findsOneWidget);
   });
 

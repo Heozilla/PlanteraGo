@@ -70,4 +70,7 @@ Map<String, Object?> meJson({String name = 'An'}) => {
   'avatar_url': null,
   'has_password': true,
   'has_google': false,
+  'terms_version': 1,
+  'accepted_terms_version': 1,
+  'terms_accepted_at': '2026-12-30T12:00:00Z',
 };

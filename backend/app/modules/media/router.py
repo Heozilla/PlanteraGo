@@ -1,12 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser
 from app.core.errors import AppError
+from app.core.terms import require_terms
 from app.modules.journal import service as journal_service
 from app.modules.media.storage import (
     EXTENSIONS,
@@ -31,7 +32,7 @@ class UploadUrlOut(BaseModel):
     public_url: str
 
 
-@router.post("/upload-url")
+@router.post("/upload-url", dependencies=[Depends(require_terms)])
 async def upload_url(
     body: UploadUrlIn, user: CurrentUser, session: DbSession, storage: Storage
 ) -> UploadUrlOut:

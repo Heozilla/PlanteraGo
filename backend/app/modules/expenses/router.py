@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser, TripAccess, require_trip_role
+from app.core.terms import require_terms
 from app.modules.expenses import service
 from app.modules.expenses.schemas import (
     BudgetIn,
@@ -25,7 +26,7 @@ async def get_expenses(access: Viewer, session: DbSession) -> ExpensesOverviewOu
     return await service.get_overview(session, access)
 
 
-@router.put("/budget")
+@router.put("/budget", dependencies=[Depends(require_terms)])
 async def update_budget(
     body: BudgetIn, access: Editor, user: CurrentUser, session: DbSession
 ) -> ExpensesOverviewOut:
@@ -33,7 +34,7 @@ async def update_budget(
     return await service.set_budget(session, access, body)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_terms)])
 async def add_expense(
     body: ExpenseCreate, access: Editor, user: CurrentUser, session: DbSession
 ) -> ExpenseOut:
@@ -41,7 +42,7 @@ async def add_expense(
     return await service.create_expense(session, access, user, body)
 
 
-@router.patch("/{expense_id}")
+@router.patch("/{expense_id}", dependencies=[Depends(require_terms)])
 async def update_expense(
     expense_id: str, body: ExpenseUpdate, access: Editor, session: DbSession
 ) -> ExpenseOut:

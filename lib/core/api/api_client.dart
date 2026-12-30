@@ -92,7 +92,7 @@ class _AuthInterceptor extends QueuedInterceptor {
       );
       handler.resolve(await _plain.fetch<dynamic>(retry));
     } on DioException catch (e) {
-      handler.reject(e);
+      handler.next(e);
     }
   }
 
@@ -132,15 +132,20 @@ class _AuthInterceptor extends QueuedInterceptor {
   }
 }
 
-/// Tells the auth state that the session ended outside of a user action (refresh rejected).
+/// Session changes detected by API calls outside the sign-in flow.
 class SessionEvents {
   final _controller = StreamController<void>.broadcast();
+  final _terms = StreamController<int>.broadcast();
 
   Stream<void> get expired => _controller.stream;
+  Stream<int> get termsRequired => _terms.stream;
 
   void expire() => _controller.add(null);
 
-  void dispose() => _controller.close();
+  void dispose() {
+    _controller.close();
+    _terms.close();
+  }
 }
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
@@ -156,10 +161,23 @@ final sessionEventsProvider = Provider<SessionEvents>((ref) {
 
 final apiClientProvider = Provider<Dio>((ref) {
   final events = ref.watch(sessionEventsProvider);
-  return buildApiClient(
+  final dio = buildApiClient(
     baseUrl: apiBaseUrl,
     store: ref.watch(tokenStoreProvider),
     adapter: ref.watch(httpAdapterProvider),
     onSessionExpired: events.expire,
   );
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onError: (error, handler) {
+        final api = ApiError.fromDio(error);
+        if (api.code == 'terms_required' || api.code == 'terms_version_changed') {
+          final version = api.extra?['terms_version'];
+          if (version is int && !events._terms.isClosed) events._terms.add(version);
+        }
+        handler.next(error);
+      },
+    ),
+  );
+  return dio;
 });

@@ -100,6 +100,8 @@ void main() {
       await enter('register.password', password);
       await enter('register.confirm', password);
       await tapKey('register.submit');
+      await tapKey('terms.check');
+      await tapKey('terms.accept');
       await waitFor(find.text('Chưa có chuyến đi nào'));
     }
 
@@ -243,6 +245,11 @@ void main() {
     // 9. B deletes their account; A's trip is unaffected.
     await login(emailB);
     await tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Tôi')));
+    await tester.scrollUntilVisible(
+      find.text('Xoá tài khoản'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tapText('Xoá tài khoản');
     await enter('delete.password', password);
     await tapKey('delete.submit');

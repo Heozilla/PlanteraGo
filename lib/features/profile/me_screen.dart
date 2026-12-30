@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/config.dart';
 import '../../core/links.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/user_avatar.dart';
@@ -139,14 +138,38 @@ class MeScreen extends ConsumerWidget {
                   ),
                   const Divider(height: 1, indent: 68),
                   ListTile(
+                    leading: const _SettingsIcon(icon: Icons.description_outlined),
+                    title: const Text(
+                      'Điều khoản sử dụng',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      me.hasAcceptedTerms
+                          ? 'Đã đồng ý phiên bản ${me.acceptedTermsVersion}'
+                          : 'Chưa đồng ý',
+                    ),
+                    trailing: Icon(
+                      me.hasAcceptedTerms ? Icons.open_in_new : Icons.chevron_right,
+                      size: 18,
+                      color: AppColors.textMuted,
+                    ),
+                    onTap: () {
+                      if (me.hasAcceptedTerms) {
+                        openPublicPage(context, ref, '/terms');
+                      } else {
+                        context.go('/terms');
+                      }
+                    },
+                  ),
+                  const Divider(height: 1, indent: 68),
+                  ListTile(
                     leading: const _SettingsIcon(icon: Icons.privacy_tip_outlined),
                     title: const Text(
                       'Chính sách quyền riêng tư',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     trailing: const Icon(Icons.open_in_new, size: 18, color: AppColors.textMuted),
-                    onTap: () =>
-                        ref.read(linkOpenerProvider).open(Uri.parse('$publicWebUrl/privacy')),
+                    onTap: () => openPublicPage(context, ref, '/privacy'),
                   ),
                   const Divider(height: 1, indent: 68),
                   ListTile(

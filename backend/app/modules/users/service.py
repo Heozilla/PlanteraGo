@@ -1,7 +1,7 @@
 """Profile and visited provinces."""
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.core.security import verify_password
+from app.core.terms import TERMS_VERSION
 from app.models import (
     JournalEntry,
     Province,
@@ -27,6 +28,23 @@ from app.modules.media.storage import (
     require_owned_key,
 )
 from app.modules.users.schemas import DeleteMeIn, MeUpdate
+
+
+async def accept_terms(session: AsyncSession, user: User, version: int) -> None:
+    # A retry or simultaneous acceptance on a second device keeps the first timestamp.
+    await session.refresh(user, with_for_update=True)
+    previous = user.accepted_terms_version
+    if version != TERMS_VERSION or (previous is not None and previous > version):
+        raise AppError(
+            "terms_version_changed",
+            "Điều khoản đã thay đổi. Vui lòng đọc lại phiên bản mới trước khi đồng ý.",
+            409,
+            extra={"terms_version": TERMS_VERSION},
+        )
+    if previous != version or user.terms_accepted_at is None:
+        user.accepted_terms_version = version
+        user.terms_accepted_at = datetime.now(UTC)
+    await session.commit()
 
 
 def invalid_media_key() -> AppError:
