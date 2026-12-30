@@ -118,5 +118,7 @@ Tài khoản nhà phát triển cá nhân tạo sau tháng 11/2023 phải chạy
 - [ ] `flutter analyze` và `flutter test` không lỗi; backend `uv run pytest -q` xanh.
 - [ ] Bản `.aab` ký bằng upload key (không phải debug).
 - [ ] Thử trên máy thật: đăng nhập email và Google, tạo chuyến đi, mời bằng mã và link, bản đồ và tuyến đường, xoá tài khoản.
-- [ ] Trang `/privacy`, `/delete-account`, `/.well-known/assetlinks.json` truy cập được.
+- [ ] Trang `/terms`, `/privacy`, `/delete-account`, `/.well-known/assetlinks.json` truy cập được.
+- [ ] Đối chiếu phiên bản ở đầu `/terms` với phiên bản máy chủ ghi nhận khi người dùng đồng ý. Kiểm tra cả tài khoản cũ, đăng ký email và đăng nhập Google trước khi tạo nội dung hoặc tải ảnh.
+- [ ] Thử báo cáo nội dung và thành viên ngay trong ứng dụng, kiểm tra nơi tiếp nhận và xử lý. Xác nhận có người theo dõi hộp thư liên hệ trên `/terms`.
 - [ ] Khai báo An toàn dữ liệu vẫn đúng với tính năng của bản này.
