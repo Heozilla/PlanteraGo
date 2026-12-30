@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
+import '../itinerary/trip_cache.dart';
 import '../itinerary/trip_detail_controller.dart';
 import '../trips/models.dart';
 import '../trips/trip_card.dart';
@@ -104,9 +105,14 @@ class MembersTab extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
     await _run(messenger, () async {
+      final cache = ref.read(tripCacheProvider);
+      final session = cache.session;
       await ref.read(membersRepositoryProvider).leave(_tripId);
+      if (cache.session != session) return;
+      await cache.remove(_tripId);
+      if (!context.mounted) return;
       ref.invalidate(tripsProvider);
       router.go('/trips');
     });

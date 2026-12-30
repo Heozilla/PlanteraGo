@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
+import '../itinerary/trip_cache.dart';
 import 'data/auth_repository.dart';
 import 'data/google_auth.dart';
 import 'data/models.dart';
@@ -15,11 +16,19 @@ import 'data/models.dart';
 class AuthController extends AsyncNotifier<Me?> {
   @override
   Future<Me?> build() async {
+    final cache = ref.read(tripCacheProvider);
     final sub = ref.watch(sessionEventsProvider).expired.listen((_) {
+      unawaited(cache.setUser(null));
       state = const AsyncData(null);
     });
     ref.onDispose(sub.cancel);
 
+    final user = await _restore();
+    await cache.setUser(user?.id);
+    return user;
+  }
+
+  Future<Me?> _restore() async {
     final store = ref.read(tokenStoreProvider);
     if (await store.access() == null) return null;
     try {
@@ -63,6 +72,7 @@ class AuthController extends AsyncNotifier<Me?> {
   /// The account no longer exists (deleted): forget the session on this device.
   Future<void> signOutLocally() async {
     await ref.read(tokenStoreProvider).clear();
+    await ref.read(tripCacheProvider).setUser(null);
     unawaited(ref.read(googleAuthProvider).signOut());
     state = const AsyncData(null);
   }
@@ -77,14 +87,13 @@ class AuthController extends AsyncNotifier<Me?> {
         // Still sign out on this device; the refresh token expires on its own.
       }
     }
-    await store.clear();
-    unawaited(ref.read(googleAuthProvider).signOut());
-    state = const AsyncData(null);
+    await signOutLocally();
   }
 
   Future<void> _signIn(Future<TokenPair> Function() call) async {
     final pair = await call();
     await ref.read(tokenStoreProvider).save(pair);
+    await ref.read(tripCacheProvider).setUser(pair.user.id);
     state = AsyncData(pair.user);
   }
 }

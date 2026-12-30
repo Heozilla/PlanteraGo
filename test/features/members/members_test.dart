@@ -205,10 +205,13 @@ void main() {
     await s.openMembers();
 
     expect(find.byKey(const Key('members.invite')), findsNothing);
+    final cache = s.harness.container.read(tripCacheProvider);
+    expect(await cache.read('t1'), isNotNull);
     await s.harness.tapKey('members.leave');
     await s.harness.tapKey('members.confirmLeave');
 
     expect(s.members.calls, ['leave']);
+    expect(await cache.read('t1'), isNull);
     expect(s.harness.location, '/trips');
   });
 

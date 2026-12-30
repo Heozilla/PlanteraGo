@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:planterago/core/api/api_error.dart';
@@ -5,6 +7,7 @@ import 'package:planterago/features/itinerary/item_form_sheet.dart';
 import 'package:planterago/features/itinerary/itinerary_repository.dart';
 import 'package:planterago/features/itinerary/models.dart';
 import 'package:planterago/features/itinerary/trip_cache.dart';
+import 'package:planterago/features/itinerary/trip_detail_controller.dart';
 import 'package:planterago/features/trips/trips_repository.dart';
 
 import '../../support/app_harness.dart';
@@ -216,6 +219,26 @@ void main() {
     expect(s.cache.data['t1']!.itemsJson.map((j) => j['title']), ['Mới sửa']);
   });
 
+  for (final signOut in [false, true]) {
+    testWidgets('late poll cannot restore a trip after ${signOut ? "account switch" : "leaving"}', (
+      tester,
+    ) async {
+      final repo = _DelayedPoll();
+      final s = Setup(tester, repo: repo);
+      await s.open();
+      final controller = s.harness.container.read(tripDetailProvider('t1').notifier);
+      final poll = controller.poll();
+      if (signOut) {
+        await s.cache.setUser('other');
+      } else {
+        await s.cache.remove('t1');
+      }
+      repo.resume.complete();
+      await poll;
+      expect(await s.cache.read('t1'), isNull);
+    });
+  }
+
   testWidgets('poller_kicked_out_on_403', (tester) async {
     final s = Setup(tester);
     await s.open();
@@ -324,8 +347,16 @@ void main() {
     expect(find.byKey(const Key('item.add')), findsOneWidget);
   });
 
+  testWidgets('initial 404 removes the cached copy before any polling', (tester) async {
+    const gone = ApiError(code: 'trip_not_found', message: 'gone', status: 404);
+    final s = Setup(tester, repo: _FailingRepository(gone));
+    s.cache.data['t1'] = CachedTrip(tripJson: tripJson(), itemsJson: [], serverTime: 't');
+    await s.open();
+    expect(s.cache.data, isEmpty);
+  });
+
   testWidgets('offline_shows_cached_trip_read_only', (tester) async {
-    final s = Setup(tester, repo: _OfflineRepository());
+    final s = Setup(tester, repo: _FailingRepository(ApiError.network));
     s.cache.data['t1'] = CachedTrip(
       tripJson: tripJson(id: 't1', name: 'Bản lưu'),
       itemsJson: [itemJson('a', title: 'Mục đã lưu')],
@@ -341,9 +372,21 @@ void main() {
   });
 }
 
-class _OfflineRepository extends FakeItineraryRepository {
-  _OfflineRepository() : super(trip: tripJson(id: 't1'));
+class _DelayedPoll extends FakeItineraryRepository {
+  _DelayedPoll() : super(trip: tripJson());
+  final resume = Completer<void>();
 
   @override
-  Future<ChangesPayload> changes(String tripId, String since) async => throw ApiError.network;
+  Future<ChangesPayload> changes(String tripId, String since) async {
+    if (since != sinceTheBeginning) await resume.future;
+    return super.changes(tripId, since);
+  }
+}
+
+class _FailingRepository extends FakeItineraryRepository {
+  _FailingRepository(this.error) : super(trip: tripJson(id: 't1'));
+  final ApiError error;
+
+  @override
+  Future<ChangesPayload> changes(String tripId, String since) async => throw error;
 }

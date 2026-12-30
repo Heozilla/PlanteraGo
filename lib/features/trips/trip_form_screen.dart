@@ -10,6 +10,7 @@ import '../../core/media/upload_image.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
+import '../itinerary/trip_cache.dart';
 import '../itinerary/trip_detail_controller.dart';
 import '../places/place_search_sheet.dart';
 import '../provinces/provinces.dart';
@@ -306,10 +307,15 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
+      final cache = ref.read(tripCacheProvider);
+      final session = cache.session;
       await ref.read(tripsRepositoryProvider).delete(trip.id);
+      if (cache.session != session) return;
+      await cache.remove(trip.id);
+      if (!mounted) return;
       ref.invalidate(tripsProvider);
       router.go('/trips');
     } on ApiError catch (e) {

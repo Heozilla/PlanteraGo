@@ -8,6 +8,7 @@ import 'package:planterago/core/router/app_router.dart';
 import 'package:planterago/features/auth/data/auth_repository.dart';
 import 'package:planterago/features/auth/data/google_auth.dart';
 import 'package:planterago/features/auth/data/models.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/main.dart';
 
 import '../../core/fake_adapter.dart';
@@ -78,6 +79,7 @@ class Harness {
   late final ProviderContainer container = ProviderContainer(
     overrides: [
       tokenStoreProvider.overrideWithValue(MemoryTokenStore()),
+      tripCacheProvider.overrideWithValue(MemoryTripCache()),
       authRepositoryProvider.overrideWithValue(repo),
       googleAuthProvider.overrideWithValue(google),
     ],

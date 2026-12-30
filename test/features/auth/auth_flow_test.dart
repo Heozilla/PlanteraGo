@@ -6,6 +6,7 @@ import 'package:planterago/core/api/token_store.dart';
 import 'package:planterago/core/router/app_router.dart';
 import 'package:planterago/features/auth/auth_controller.dart';
 import 'package:planterago/features/auth/data/models.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/main.dart';
 
 import '../../core/fake_adapter.dart';
@@ -41,11 +42,13 @@ class Backend {
 ProviderContainer containerFor(Backend backend, TokenStore store) => ProviderContainer(
   overrides: [
     tokenStoreProvider.overrideWithValue(store),
+    tripCacheProvider.overrideWithValue(MemoryTripCache()),
     httpAdapterProvider.overrideWithValue(backend.adapter),
   ],
 );
 
 void main() {
+  const trip = CachedTrip(tripJson: {}, itemsJson: [], serverTime: 't');
   test('no stored token means logged out, without calling the API', () async {
     final backend = Backend();
     final container = containerFor(backend, MemoryTokenStore());
@@ -79,7 +82,11 @@ void main() {
     expect(container.read(authControllerProvider).value?.displayName, 'Bình');
     expect(await store.access(), 'access-2');
 
+    final cache = container.read(tripCacheProvider);
+    await cache.write('t1', trip);
+    expect(await cache.read('t1'), isNotNull);
     await container.read(authControllerProvider.notifier).logout();
+    expect(await cache.read('t1'), isNull);
     expect(container.read(authControllerProvider).value, isNull);
     expect(await store.access(), isNull);
     expect(backend.calls, contains('POST /auth/logout'));
@@ -105,8 +112,26 @@ void main() {
     final container = containerFor(backend, store);
     addTearDown(container.dispose);
 
+    final cache = container.read(tripCacheProvider);
+    await cache.write('t1', trip);
     expect(await container.read(authControllerProvider.future), isNull);
     expect(await store.refresh(), isNull);
+    expect(await cache.read('t1'), isNull);
+  });
+
+  test('expiry during an active session drops cached trips', () async {
+    final store = MemoryTokenStore();
+    await store.save(TokenPair.fromJson(tokenPairJson()));
+    final container = containerFor(Backend(), store);
+    addTearDown(container.dispose);
+    await container.read(authControllerProvider.future);
+    final cache = container.read(tripCacheProvider);
+    await cache.write('t1', trip);
+
+    container.read(sessionEventsProvider).expire();
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(authControllerProvider).value, isNull);
+    expect(await cache.read('t1'), isNull);
   });
 
   testWidgets('splash goes to login when logged out; protected routes redirect', (tester) async {

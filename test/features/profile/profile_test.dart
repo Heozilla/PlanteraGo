@@ -10,6 +10,7 @@ import 'package:planterago/core/router/app_router.dart';
 import 'package:planterago/features/auth/data/auth_repository.dart';
 import 'package:planterago/features/auth/data/google_auth.dart';
 import 'package:planterago/features/auth/data/models.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/features/profile/profile_repository.dart';
 import 'package:planterago/features/provinces/visited_repository.dart';
 import 'package:planterago/main.dart';
@@ -80,6 +81,7 @@ class Harness {
   late final ProviderContainer container = ProviderContainer(
     overrides: [
       tokenStoreProvider.overrideWithValue(store),
+      tripCacheProvider.overrideWithValue(MemoryTripCache()),
       authRepositoryProvider.overrideWithValue(auth),
       googleAuthProvider.overrideWithValue(google),
       profileRepositoryProvider.overrideWithValue(profile),
@@ -217,9 +219,12 @@ void main() {
       ),
       findsOneWidget,
     );
+    final cache = h.container.read(tripCacheProvider);
+    await cache.write('t1', const CachedTrip(tripJson: {}, itemsJson: [], serverTime: 't'));
     await h.tapKey('delete.confirm');
 
     expect(h.profile.calls, ['delete matkhau123 null']);
+    expect(await cache.read('t1'), isNull);
     expect(await h.store.access(), isNull);
     expect(h.location, startsWith('/login'));
     expect(find.text('Tài khoản của bạn đã được xoá'), findsOneWidget);
