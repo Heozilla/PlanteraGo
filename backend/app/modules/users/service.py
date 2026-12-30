@@ -175,26 +175,23 @@ async def verify_reauth(user: User, body: DeleteMeIn, verifier: GoogleVerifier |
     )
 
 
-async def _hand_over_or_drop(session: AsyncSession, trip: Trip, user_id: uuid.UUID) -> str | None:
-    """Give an owned trip to the earliest editor (else the earliest member). Returns the cover
-    key to delete when the trip is dropped instead (no one else in it, or already deleted)."""
-    heir = None
-    if trip.deleted_at is None:
-        heir = await session.scalar(
-            select(TripMember)
-            .where(TripMember.trip_id == trip.id, TripMember.user_id != user_id)
-            .order_by((TripMember.role != "editor"), TripMember.joined_at, TripMember.user_id)
-            .limit(1)
-            .with_for_update()
-        )
+async def _hand_over(session: AsyncSession, trip: Trip, user_id: uuid.UUID) -> bool:
+    """Transfer to the earliest editor or member. A deleted or solo trip must be removed."""
+    if trip.deleted_at is not None:
+        return False
+    heir = await session.scalar(
+        select(TripMember)
+        .where(TripMember.trip_id == trip.id, TripMember.user_id != user_id)
+        .order_by((TripMember.role != "editor"), TripMember.joined_at, TripMember.user_id)
+        .limit(1)
+        .with_for_update()
+    )
     if heir is None:
-        cover = trip.cover_key
-        await session.delete(trip)
-        return cover
+        return False
     heir.role = "owner"
     trip.owner_id = heir.user_id
     trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
-    return None
+    return True
 
 
 async def delete_account(session: AsyncSession, user: User, storage: ObjectStorage) -> None:
@@ -204,7 +201,30 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
     trips = await session.scalars(
         select(Trip).where(Trip.owner_id == user.id).order_by(Trip.id).with_for_update()
     )
-    files = [await _hand_over_or_drop(session, trip, user.id) for trip in trips.all()]
+    dropped = [trip for trip in trips if not await _hand_over(session, trip, user.id)]
+
+    # A trip deletion cascades to every journal entry. Collect the keys before that happens,
+    # including other authors' photos only for trips that disappear altogether.
+    photos = await session.scalars(
+        delete(JournalEntry)
+        .where(
+            (JournalEntry.author_id == user.id)
+            | JournalEntry.trip_id.in_([trip.id for trip in dropped])
+        )
+        .returning(JournalEntry.photo_keys)
+    )
+    files = {key for keys in photos for key in keys}
+    for trip in dropped:
+        await session.delete(trip)
+    covers = {trip.cover_key for trip in dropped if trip.cover_key}
+    if covers:
+        # A transferred trip can still reference the same cover.
+        await session.flush()
+        used = await session.scalars(select(Trip.cover_key).where(Trip.cover_key.in_(covers)))
+        files.update(covers.difference(used))
+    if user.avatar_key:
+        files.add(user.avatar_key)
+
     # Trips the user was only a member of: tell the other devices someone left.
     await session.execute(
         update(Trip)
@@ -217,17 +237,8 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
             journal_changed_at=func.clock_timestamp(),
         )
     )
-    # Journal entries are the user's own memories (photos): removed with the account.
-    entries = (
-        await session.scalars(select(JournalEntry).where(JournalEntry.author_id == user.id))
-    ).all()
-    for entry in entries:
-        files.extend(entry.photo_keys)
-        await session.delete(entry)
-    files.append(user.avatar_key)
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
     await session.delete(user)
     await session.commit()
     for key in files:
-        if key:
-            await delete_quietly(storage, key)
+        await delete_quietly(storage, key)
