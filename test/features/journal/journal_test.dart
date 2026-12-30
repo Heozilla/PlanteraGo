@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:planterago/features/itinerary/itinerary_repository.dart';
+import 'package:planterago/features/itinerary/models.dart';
 import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/features/journal/journal_repository.dart';
 import 'package:planterago/features/trips/trips_repository.dart';
@@ -18,6 +19,7 @@ class FakeJournalRepository implements JournalRepository {
       JournalEntry(
         id: id,
         day: d.day,
+        memoryTime: d.memoryTime,
         itemId: d.itemId,
         placeName: d.itemId == null ? null : 'Hồ Xuân Hương',
         text: d.text,
@@ -85,6 +87,57 @@ Future<(AppHarness, FakeJournalRepository)> openJournal(
 }
 
 void main() {
+  test('server memory time overrides posting time, with a Vietnam-time legacy fallback', () {
+    final json = <String, dynamic>{
+      'id': 'j1',
+      'day': '2027-01-01',
+      'photo_keys': [],
+      'photo_urls': [],
+      'author_name': 'An',
+      'mine': true,
+      'can_delete': true,
+      'created_at': '2027-01-03T18:02:56Z',
+    };
+    final legacy = JournalEntry.fromJson(json);
+    expect(legacy.day, DateTime(2027, 1, 1));
+    expect(legacy.memoryTime.toString(), '01:02');
+    final edited = JournalEntry.fromJson({...json, 'memory_time': '19:10'});
+    expect(edited.memoryTime.toString(), '19:10');
+    expect(edited.createdAt, legacy.createdAt);
+  });
+
+  testWidgets('choose a memory time, reopen and change both trip day and time', (tester) async {
+    final (h, repo) = await openJournal(tester);
+    Future<void> pickTime(int hour, int minute) async {
+      await h.tapKey('journal.time');
+      final dialog = find.byType(TimePickerDialog);
+      expect(dialog, findsOneWidget);
+      final inputs = find.descendant(of: dialog, matching: find.byType(TextField));
+      await tester.enterText(inputs.first, hour.toString().padLeft(2, '0'));
+      await tester.enterText(inputs.last, minute.toString().padLeft(2, '0'));
+      final ok = MaterialLocalizations.of(tester.element(dialog)).okButtonLabel;
+      await tester.tap(find.text(ok));
+      await tester.pumpAndSettle();
+    }
+
+    await h.tapKey('journal.add');
+    await pickTime(18, 5);
+    await h.enter('journal.text', 'Buổi chiều');
+    await h.tapKey('journal.save');
+    expect(repo.sent.single.toJson()['memory_time'], '18:05');
+    expect(find.text('18:05 · 02/01/2027'), findsOneWidget);
+    await h.tapKey('journal.menu.j0');
+    await h.tapText('Sửa');
+    expect(find.text('18:05'), findsOneWidget);
+    await h.tapKey('journal.day');
+    await h.tapText('Ngày 1 · T6 01/01');
+    await pickTime(0, 0);
+    await h.tapKey('journal.save');
+    expect(repo.sent.last.toJson()['day'], '2027-01-01');
+    expect(repo.sent.last.toJson()['memory_time'], '00:00');
+    expect(find.text('00:00 · 01/01/2027'), findsOneWidget);
+  });
+
   testWidgets('journal_write_entry_linked_to_place', (tester) async {
     final (h, repo) = await openJournal(tester);
     expect(find.textContaining('Chưa có kỷ niệm nào'), findsOneWidget);
@@ -117,7 +170,13 @@ void main() {
       tester,
       role: 'viewer',
       seed: (r) => r.seed(
-        JournalDraft(day: DateTime(2027, 1, 1), itemId: null, text: 'Tới nơi rồi', photoKeys: []),
+        JournalDraft(
+          day: DateTime(2027, 1, 1),
+          memoryTime: ClockTime.hm(8, 30),
+          itemId: null,
+          text: 'Tới nơi rồi',
+          photoKeys: [],
+        ),
       ),
     );
     expect(find.text('Tới nơi rồi'), findsOneWidget);
@@ -132,6 +191,7 @@ void main() {
       seed: (r) => r.entries.add(
         JournalEntry(
           id: 'mine',
+          memoryTime: ClockTime.hm(9, 0),
           day: DateTime(2027, 1, 1),
           itemId: null,
           placeName: null,

@@ -114,6 +114,71 @@ void main() {
   });
 
   group('map tab', () {
+    testWidgets('saved destination opens at the pin on the trip map and in the picker', (
+      tester,
+    ) async {
+      final trip = tripJson()..['destination'] = {'name': 'Ghim hồ', 'lat': 11.94, 'lng': 108.43};
+      final repo = FakeTripsRepository([trip]);
+      late MapViewData map;
+      final h = AppHarness(
+        tester,
+        overrides: [
+          tripsRepositoryProvider.overrideWithValue(repo),
+          itineraryRepositoryProvider.overrideWithValue(FakeItineraryRepository(trip: trip)),
+          tripCacheProvider.overrideWithValue(MemoryTripCache()),
+          mapViewBuilderProvider.overrideWithValue((data) {
+            map = data;
+            return fakeMap(data);
+          }),
+        ],
+      );
+      await h.open('/trips/t1');
+      await h.tapText('Bản đồ');
+      const pin = LatLng(11.94, 108.43);
+      expect(map.focus, pin);
+      expect(map.pins, [pin]);
+      expect(map.focusZoom, greaterThanOrEqualTo(15));
+      await h.go('/trips/t1/edit');
+      await h.tapKey('trip.destination');
+      expect(find.byKey(const Key('place.query')), findsNothing);
+      expect(map.focus, pin);
+      expect(map.pins, [pin]);
+      expect(find.widgetWithText(TextField, 'Ghim hồ'), findsOneWidget);
+      map.onLongPress!(const LatLng(11.94, 108.45));
+      await tester.pumpAndSettle();
+      await h.tapText('Dùng vị trí này');
+      await h.tapKey('trip.save');
+      expect(repo.updates.single['destination']['lng'], closeTo(108.45, 1e-9));
+    });
+
+    testWidgets('reopening an item pin takes priority over the trip destination', (tester) async {
+      final trip = tripJson()..['destination'] = {'name': 'Khách sạn', 'lat': 11.94, 'lng': 108.43};
+      final item = placedItem('a', '08:00', 11.91);
+      item['place']['google_place_id'] = null;
+      final h = AppHarness(
+        tester,
+        today: DateTime(2027, 1, 1),
+        overrides: [
+          tripsRepositoryProvider.overrideWithValue(FakeTripsRepository([trip])),
+          itineraryRepositoryProvider.overrideWithValue(
+            FakeItineraryRepository(trip: trip, items: [item]),
+          ),
+          tripCacheProvider.overrideWithValue(MemoryTripCache()),
+          mapViewBuilderProvider.overrideWithValue(fakeMap),
+        ],
+      );
+      await h.open('/trips/t1');
+      await h.tapText('Điểm a');
+      await h.tapText('Nơi a');
+      expect(find.text('pin 11.91 focus 11.91 z15.0'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Nơi a'), findsOneWidget);
+      await h.tap(find.byTooltip('Tìm địa điểm khác'));
+      expect(find.byKey(const Key('place.query')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('pin 11.91 focus 11.91 z15.0'), findsOneWidget);
+    });
+
     late FakeRouteRepository routes;
     late FakeLocation location;
 
@@ -148,12 +213,16 @@ void main() {
       expect(find.text('pin 11.91 focus 11.91 z15.0'), findsOneWidget);
 
       // Tapping the map opens it full screen on the same spot, with the place's name.
-      await tester.tap(find.text('Xem lớn / sửa vị trí'));
+      await tester.tap(find.byKey(const Key('place.preview')));
       await tester.pumpAndSettle();
       expect(find.text('Ghim trên bản đồ'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Nơi a'), findsOneWidget);
       await h.tapText('Dùng vị trí này');
       expect(find.byKey(const Key('place.preview')), findsOneWidget);
+      // A searched place stays searchable, even if MapLibre normalizes its longitude.
+      await h.tapText('Nơi a');
+      await h.tapKey('place.pin');
+      expect(find.text('pin 11.91 focus 11.91 z15.0'), findsOneWidget);
     });
 
     testWidgets('mode_switch_refetches_route', (tester) async {

@@ -113,7 +113,6 @@ class _EntryCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canEdit = entry.mine && detail.canEdit;
-    final local = entry.createdAt.toLocal();
     return Container(
       key: Key('journal.entry.${entry.id}'),
       padding: const EdgeInsets.fromLTRB(14, 12, 6, 14),
@@ -139,7 +138,7 @@ class _EntryCard extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      '${two(local.hour)}:${two(local.minute)} · ${formatDate(local)}',
+                      '${entry.memoryTime} · ${formatDate(entry.day)}',
                       style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ],

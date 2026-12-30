@@ -19,20 +19,37 @@ String formatKm(double km) =>
 /// search first.
 Future<Place?> showPlaceSearchSheet(
   BuildContext context, {
+  Place? current,
   LatLng? near,
   String? provinceCode,
   PlaceCategory? initialCategory,
-}) => showModalBottomSheet<Place>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (context) =>
-      PlaceSearchSheet(near: near, provinceCode: provinceCode, initialCategory: initialCategory),
-);
+}) {
+  if (current != null && current.googlePlaceId == null && initialCategory == null) {
+    return pickMapPin(context, current: current, provinceCode: provinceCode);
+  }
+  return showModalBottomSheet<Place>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => PlaceSearchSheet(
+      current: current,
+      near: near,
+      provinceCode: provinceCode,
+      initialCategory: initialCategory,
+    ),
+  );
+}
 
 class PlaceSearchSheet extends ConsumerStatefulWidget {
-  const PlaceSearchSheet({super.key, this.near, this.provinceCode, this.initialCategory});
+  const PlaceSearchSheet({
+    super.key,
+    this.current,
+    this.near,
+    this.provinceCode,
+    this.initialCategory,
+  });
 
+  final Place? current;
   final LatLng? near;
   final String? provinceCode;
   final PlaceCategory? initialCategory;
@@ -71,9 +88,12 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
 
   PlacesRepository get _repo => ref.read(placesRepositoryProvider);
 
-  LatLng? get _bias =>
-      widget.near ??
-      ref.read(provinceShapesProvider).value?.boundaryOf(widget.provinceCode)?.center;
+  LatLng? get _bias {
+    final current = widget.current;
+    if (current != null) return LatLng(current.lat, current.lng);
+    return widget.near ??
+        ref.read(provinceShapesProvider).value?.boundaryOf(widget.provinceCode)?.center;
+  }
 
   Future<void> _guard(Future<void> Function() action) async {
     setState(() {
@@ -146,12 +166,13 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
 
   Future<void> _pinOnMap() async {
     final navigator = Navigator.of(context);
-    final place = await Navigator.of(context).push<Place>(
-      MaterialPageRoute(
-        builder: (_) => PinPickerScreen(start: widget.near, provinceCode: widget.provinceCode),
-      ),
+    final place = await pickMapPin(
+      context,
+      current: widget.current,
+      near: widget.near,
+      provinceCode: widget.provinceCode,
     );
-    if (place != null) navigator.pop(place);
+    if (place != null && mounted) navigator.pop(place);
   }
 
   @override
@@ -245,7 +266,7 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
                     key: const Key('place.pin'),
                     leading: const Icon(Icons.push_pin_outlined),
                     title: const Text('Ghim trên bản đồ'),
-                    subtitle: const Text('Chọn vị trí bằng tay'),
+                    subtitle: Text(widget.current?.name ?? 'Chọn vị trí bằng tay'),
                     onTap: _pinOnMap,
                   ),
                 ],
@@ -256,6 +277,43 @@ class _PlaceSearchSheetState extends ConsumerState<PlaceSearchSheet> {
       ),
     );
   }
+}
+
+/// Both the search sheet and the preview reopen the same saved point.
+Future<Place?> pickMapPin(
+  BuildContext context, {
+  Place? current,
+  LatLng? near,
+  String? provinceCode,
+}) async {
+  final start = current == null ? near : LatLng(current.lat, current.lng);
+  final picked = await Navigator.of(context).push<Place>(
+    MaterialPageRoute(
+      builder: (_) => PinPickerScreen(
+        start: start,
+        name: current?.name,
+        provinceCode: provinceCode,
+        zoom: current == null ? 14 : 15,
+      ),
+    ),
+  );
+  // MapLibre normalizes longitude, so compare against the actual initial camera point.
+  if (picked == null ||
+      picked.googlePlaceId != null ||
+      current == null ||
+      picked.lat != start!.latitude ||
+      picked.lng != start.longitude) {
+    return picked;
+  }
+  if (picked.name == current.name) return current;
+  // Provider IDs are shared across trips. A custom name belongs to a private pin.
+  return Place(
+    name: picked.name,
+    address: current.address,
+    lat: current.lat,
+    lng: current.lng,
+    primaryType: current.primaryType,
+  );
 }
 
 /// Full-screen map: long-press to drop a pin, name it, confirm.
@@ -298,7 +356,24 @@ class _PinPickerScreenState extends ConsumerState<PinPickerScreen> {
         : ref.watch(provinceShapesProvider).value?.boundaryOf(widget.provinceCode);
     final pin = _pin;
     return Scaffold(
-      appBar: AppBar(title: const Text('Ghim trên bản đồ')),
+      appBar: AppBar(
+        title: const Text('Ghim trên bản đồ'),
+        actions: [
+          if (widget.name != null)
+            IconButton(
+              tooltip: 'Tìm địa điểm khác',
+              icon: const Icon(Icons.search),
+              onPressed: () async {
+                final place = await showPlaceSearchSheet(
+                  context,
+                  near: pin,
+                  provinceCode: widget.provinceCode,
+                );
+                if (place != null && context.mounted) Navigator.pop(context, place);
+              },
+            ),
+        ],
+      ),
       body: Column(
         children: [
           Expanded(

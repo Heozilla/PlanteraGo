@@ -24,9 +24,12 @@ DateTime parseApiDate(String value) {
   return DateTime(parts[0], parts[1], parts[2]);
 }
 
-/// Today's date in Vietnam (UTC+7, no daylight saving), whatever the phone's time zone.
+/// Wall clock in Vietnam (UTC+7), independent of the device time zone.
+DateTime vietnamClock([DateTime? now]) =>
+    (now ?? DateTime.now()).toUtc().add(const Duration(hours: 7));
+
 DateTime vietnamToday([DateTime? now]) {
-  final vn = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 7));
+  final vn = vietnamClock(now);
   return DateTime(vn.year, vn.month, vn.day);
 }
 

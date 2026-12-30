@@ -91,7 +91,11 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
 
   Future<void> _pickDestination() async {
     _dropFocus();
-    final place = await showPlaceSearchSheet(context, provinceCode: _provinceCode);
+    final place = await showPlaceSearchSheet(
+      context,
+      current: _destination,
+      provinceCode: _provinceCode,
+    );
     if (place != null && mounted) setState(() => _destination = place);
   }
 
@@ -178,7 +182,9 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     if (_end != original.endDate) 'end_date': apiDate(_end!),
     if (_coverKey != null) 'cover_key': _coverKey else if (_removeCover) 'cover_key': null,
     if (_destination?.googlePlaceId != original.destination?.googlePlaceId ||
-        _destination?.lat != original.destination?.lat)
+        _destination?.lat != original.destination?.lat ||
+        _destination?.lng != original.destination?.lng ||
+        _destination?.name != original.destination?.name)
       'destination': _destination?.toInput(),
   };
 

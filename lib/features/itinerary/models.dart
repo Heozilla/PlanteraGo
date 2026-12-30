@@ -157,6 +157,7 @@ class ItemDraft {
     if (title != item.title) 'title': title,
     if (place?.googlePlaceId != item.place?.googlePlaceId ||
         place?.lat != item.place?.lat ||
+        place?.name != item.place?.name ||
         place?.lng != item.place?.lng)
       'place': place?.toInput(),
     if (note != item.note) 'note': note,
