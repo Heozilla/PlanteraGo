@@ -10,6 +10,7 @@ import '../../core/widgets/primary_button.dart';
 import '../places/place_preview.dart';
 import '../places/place_search_sheet.dart';
 import '../trips/models.dart';
+import 'clock_time_field.dart';
 import 'item_tile.dart';
 import 'models.dart';
 import 'trip_detail_controller.dart';
@@ -220,11 +221,10 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
   }
 
   Future<void> _pickPlace() async {
-    final current = _place;
-    final near = widget.near ?? (current == null ? null : LatLng(current.lat, current.lng));
     final place = await showPlaceSearchSheet(
       context,
-      near: near,
+      current: _place,
+      near: widget.near,
       provinceCode: widget.provinceCode,
     );
     if (place != null && mounted) {
@@ -241,15 +241,6 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
     _start = start;
     _end = end;
   });
-
-  Future<ClockTime?> _pickTime(ClockTime initial) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: initial.hour, minute: initial.minute),
-      initialEntryMode: TimePickerEntryMode.input,
-    );
-    return picked == null ? null : ClockTime.hm(picked.hour, picked.minute);
-  }
 
   ItemDraft _draft() => ItemDraft(
     day: _day,
@@ -441,29 +432,29 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
                 Row(
                   children: [
                     Expanded(
-                      child: _TimeField(
+                      child: ClockTimeField(
                         key: const Key('item.start'),
                         label: 'Bắt đầu',
                         value: '$_start',
                         onTap: _busy
                             ? null
                             : () async {
-                                final t = await _pickTime(_start);
-                                if (t != null) setTimes(t, _end);
+                                final t = await pickClockTime(context, _start);
+                                if (t != null && mounted) setTimes(t, _end);
                               },
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _TimeField(
+                      child: ClockTimeField(
                         key: const Key('item.end'),
                         label: 'Kết thúc',
                         value: _end?.toString(),
                         onTap: _busy
                             ? null
                             : () async {
-                                final t = await _pickTime(_end ?? _start);
-                                if (t != null) setTimes(_start, t);
+                                final t = await pickClockTime(context, _end ?? _start);
+                                if (t != null && mounted) setTimes(_start, t);
                               },
                         onClear: _end == null || _busy ? null : () => setTimes(_start, null),
                       ),
@@ -538,40 +529,6 @@ class ItemFormSheetState extends ConsumerState<ItemFormSheet> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// A time shown like a text field; tap to pick, optional clear button.
-class _TimeField extends StatelessWidget {
-  const _TimeField({super.key, required this.label, required this.value, this.onTap, this.onClear});
-
-  final String label;
-  final String? value;
-  final VoidCallback? onTap;
-  final VoidCallback? onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: InputDecorator(
-        isEmpty: value == null,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: const Icon(Icons.schedule),
-          suffixIcon: onClear == null
-              ? null
-              : IconButton(
-                  tooltip: 'Bỏ giờ kết thúc',
-                  onPressed: onClear,
-                  icon: const Icon(Icons.close),
-                ),
-          border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
-        ),
-        child: value == null ? null : Text(value!),
       ),
     );
   }

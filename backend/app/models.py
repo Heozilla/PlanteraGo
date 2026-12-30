@@ -345,6 +345,12 @@ class JournalEntry(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     day: Mapped[date] = mapped_column(Date, nullable=False)
+    memory_time: Mapped[time] = mapped_column(
+        Time,
+        server_default=func.date_trunc(
+            "minute", func.timezone("Asia/Ho_Chi_Minh", func.now())
+        ).cast(Time),
+    )
     item_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("itinerary_items.id", ondelete="SET NULL")
     )

@@ -24,37 +24,8 @@ class PlacePreview extends ConsumerWidget {
   final double height;
 
   Future<void> _open(BuildContext context) async {
-    final position = LatLng(place.lat, place.lng);
-    final picked = await Navigator.of(context).push<Place>(
-      MaterialPageRoute(
-        builder: (_) => PinPickerScreen(
-          start: position,
-          name: place.name,
-          provinceCode: provinceCode,
-          zoom: 15,
-        ),
-      ),
-    );
-    if (picked == null) return;
-    final moved = picked.lat != place.lat || picked.lng != place.lng;
-    if (!moved && picked.name == place.name) return;
-    // Unmoved: keep the searched place (its id, address, type), only renamed; moved: a new pin.
-    onChanged?.call(
-      moved
-          ? picked
-          : Place(
-              id: place.id,
-              googlePlaceId: place.googlePlaceId,
-              name: picked.name,
-              address: place.address,
-              lat: place.lat,
-              lng: place.lng,
-              primaryType: place.primaryType,
-              rating: place.rating,
-              ratingCount: place.ratingCount,
-              photoName: place.photoName,
-            ),
-    );
+    final picked = await pickMapPin(context, current: place, provinceCode: provinceCode);
+    if (context.mounted && picked != null && picked != place) onChanged?.call(picked);
   }
 
   @override

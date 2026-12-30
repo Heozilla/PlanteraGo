@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
+import '../itinerary/models.dart';
 import '../itinerary/trip_detail_controller.dart';
 
 /// Most photos one journal entry can hold (the server enforces the same limit).
@@ -24,6 +25,7 @@ class JournalEntry {
     required this.mine,
     required this.canDelete,
     required this.createdAt,
+    required this.memoryTime,
   });
 
   final String id;
@@ -37,38 +39,51 @@ class JournalEntry {
   final bool mine;
   final bool canDelete;
   final DateTime createdAt;
+  final ClockTime memoryTime;
 
-  factory JournalEntry.fromJson(Map<String, dynamic> json) => JournalEntry(
-    id: json['id'] as String,
-    day: DateTime.parse(json['day'] as String),
-    itemId: json['item_id'] as String?,
-    placeName: json['place_name'] as String?,
-    text: json['text'] as String? ?? '',
-    photoKeys: [for (final k in json['photo_keys'] as List) k as String],
-    photoUrls: [for (final u in json['photo_urls'] as List) u as String],
-    authorName: json['author_name'] as String,
-    mine: json['mine'] as bool,
-    canDelete: json['can_delete'] as bool,
-    createdAt: DateTime.parse(json['created_at'] as String),
-  );
+  factory JournalEntry.fromJson(Map<String, dynamic> json) {
+    final createdAt = DateTime.parse(json['created_at'] as String);
+    final memoryTime = json['memory_time'] as String?;
+    // A server still running 1.0.9 only sends the posting timestamp.
+    final posted = vietnamClock(createdAt);
+    return JournalEntry(
+      id: json['id'] as String,
+      day: DateTime.parse(json['day'] as String),
+      itemId: json['item_id'] as String?,
+      placeName: json['place_name'] as String?,
+      text: json['text'] as String? ?? '',
+      photoKeys: [for (final k in json['photo_keys'] as List) k as String],
+      photoUrls: [for (final u in json['photo_urls'] as List) u as String],
+      authorName: json['author_name'] as String,
+      mine: json['mine'] as bool,
+      canDelete: json['can_delete'] as bool,
+      createdAt: createdAt,
+      memoryTime: memoryTime == null
+          ? ClockTime.hm(posted.hour, posted.minute)
+          : ClockTime.parse(memoryTime),
+    );
+  }
 }
 
 /// What the form sends when writing or editing an entry.
 class JournalDraft {
   const JournalDraft({
     required this.day,
+    required this.memoryTime,
     required this.itemId,
     required this.text,
     required this.photoKeys,
   });
 
   final DateTime day;
+  final ClockTime memoryTime;
   final String? itemId;
   final String text;
   final List<String> photoKeys;
 
   Map<String, dynamic> toJson() => {
     'day': apiDate(day),
+    'memory_time': '$memoryTime',
     'item_id': itemId,
     'text': text,
     'photo_keys': photoKeys,
@@ -110,11 +125,15 @@ final journalRepositoryProvider = Provider<JournalRepository>(
   (ref) => JournalRepository(ref.watch(apiClientProvider)),
 );
 
-/// Sorted like the server: by day, then oldest first within a day.
+/// Same order as the server, including ties when two members pick the same minute.
 List<JournalEntry> _sorted(Iterable<JournalEntry> entries) => [...entries]
   ..sort((a, b) {
     final byDay = a.day.compareTo(b.day);
-    return byDay != 0 ? byDay : a.createdAt.compareTo(b.createdAt);
+    if (byDay != 0) return byDay;
+    final byTime = a.memoryTime.compareTo(b.memoryTime);
+    if (byTime != 0) return byTime;
+    final byCreation = a.createdAt.compareTo(b.createdAt);
+    return byCreation != 0 ? byCreation : a.id.compareTo(b.id);
   });
 
 /// A trip's journal, reloaded when the 15-second changes feed says someone wrote in it.

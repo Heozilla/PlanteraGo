@@ -88,6 +88,10 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
     final day = dayIndex == null ? null : days[dayIndex];
     final items = day == null ? detail.items.values.toList() : detail.itemsOn(day);
     final markers = buildMarkerSpecs(items);
+    final destination = detail.trip.destination;
+    final pin = markers.isEmpty && destination != null
+        ? LatLng(destination.lat, destination.lng)
+        : null;
     final mode = ref.watch(travelModeProvider);
     final route = day == null || markers.length < 2
         ? null
@@ -114,7 +118,10 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                   label: const Text('Tất cả'),
                   selected: dayIndex == null,
                   showCheckmark: false,
-                  onSelected: (_) => setState(() => _dayIndex = null),
+                  onSelected: (_) => setState(() {
+                    _dayIndex = null;
+                    _focus = null;
+                  }),
                 ),
               ),
               for (var i = 0; i < days.length; i++)
@@ -145,13 +152,15 @@ class _TripMapTabState extends ConsumerState<TripMapTab> {
                     boundary: province?.rings ?? const [],
                     fallbackBounds: province?.bounds,
                     myLocationEnabled: _myLocation,
-                    focus: _focus,
+                    pins: pin == null ? const [] : [pin],
+                    focus: _focus ?? pin,
+                    focusZoom: _focus == null && pin != null ? 15 : 14,
                     onMarkerTap: _openItem,
                     onLongPress: detail.canEdit ? _addAt : null,
                   ),
                 ),
               ),
-              if (markers.isEmpty)
+              if (markers.isEmpty && pin == null)
                 Positioned(
                   left: 16,
                   // Leave room for the "Vị trí của tôi" button on the right.

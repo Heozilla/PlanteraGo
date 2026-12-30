@@ -10,7 +10,9 @@ import '../../core/format.dart';
 import '../../core/media/upload_image.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/primary_button.dart';
+import '../itinerary/clock_time_field.dart';
 import '../itinerary/item_tile.dart';
+import '../itinerary/models.dart';
 import '../itinerary/trip_detail_controller.dart';
 import 'journal_repository.dart';
 
@@ -50,6 +52,7 @@ class JournalSheet extends ConsumerStatefulWidget {
 class JournalSheetState extends ConsumerState<JournalSheet> {
   final _text = TextEditingController();
   late DateTime _day;
+  late ClockTime _time;
   String? _itemId;
   final _photos = <_Photo>[];
   int _uploading = 0;
@@ -65,7 +68,8 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
 
   List<DateTime> get _days => widget.detail.trip.days;
 
-  String _snapshot() => [_text.text, _day, _itemId, for (final p in _photos) p.key].join('|');
+  String _snapshot() =>
+      [_text.text, _day, _time, _itemId, for (final p in _photos) p.key].join('|');
 
   bool get _dirty => _snapshot() != _initial;
 
@@ -76,6 +80,7 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
     if (entry != null) {
       _text.text = entry.text;
       _day = entry.day;
+      _time = entry.memoryTime;
       _itemId = entry.itemId;
       for (var i = 0; i < entry.photoKeys.length; i++) {
         _photos.add(_Photo(key: entry.photoKeys[i], url: entry.photoUrls[i]));
@@ -83,6 +88,8 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
     } else {
       final today = ref.read(todayProvider);
       _day = _days.contains(today) ? today : _days.first;
+      final now = vietnamClock();
+      _time = ClockTime.hm(now.hour, now.minute);
     }
     _initial = _snapshot();
     _uploader; // read now: ref cannot be used from dispose()
@@ -153,6 +160,7 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
     });
     final draft = JournalDraft(
       day: _day,
+      memoryTime: _time,
       itemId: _itemId,
       text: text,
       photoKeys: [for (final p in _photos) p.key],
@@ -256,7 +264,7 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
                 initialValue: _days.contains(_day) ? _day : null,
                 isExpanded: true,
                 decoration: const InputDecoration(
-                  labelText: 'Ngày',
+                  labelText: 'Ngày kỷ niệm',
                   prefixIcon: Icon(Icons.calendar_today_outlined),
                 ),
                 items: [
@@ -272,6 +280,18 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
                           _itemId = null;
                         }
                       }),
+              ),
+              const SizedBox(height: 12),
+              ClockTimeField(
+                key: const Key('journal.time'),
+                label: 'Giờ kỷ niệm (giờ Việt Nam)',
+                value: '$_time',
+                onTap: _busy
+                    ? null
+                    : () async {
+                        final picked = await pickClockTime(context, _time);
+                        if (picked != null && mounted) setState(() => _time = picked);
+                      },
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(

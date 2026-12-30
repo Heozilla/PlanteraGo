@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -88,6 +88,34 @@ async def test_write_list_and_link_to_item(
     await add_entry(client, trip, owner, day="2027-01-01", text="Tới nơi", photo_keys=[])
     listed = (await client.get(url(trip), headers=auth_for(owner))).json()
     assert [e["day"] for e in listed] == ["2027-01-01", "2027-01-02"]
+
+
+async def test_memory_time_edit_order_and_legacy_client(
+    client: httpx.AsyncClient, trip: dict, owner: User
+) -> None:
+    legacy = await add_entry(client, trip, owner, day="2027-01-01")
+    vn = datetime.fromisoformat(legacy["created_at"]).astimezone(UTC) + timedelta(hours=7)
+    assert legacy["memory_time"] == vn.strftime("%H:%M")
+
+    later = await add_entry(client, trip, owner, memory_time="23:59")
+    earlier = await add_entry(client, trip, owner, memory_time="08:05")
+    headers = auth_for(owner)
+    listed = (await client.get(url(trip), headers=headers)).json()
+    assert [e["id"] for e in listed] == [legacy["id"], earlier["id"], later["id"]]
+
+    path = url(trip, f"/{later['id']}")
+    edited = await client.patch(
+        path, headers=headers, json={"day": "2027-01-01", "memory_time": "00:00"}
+    )
+    assert edited.json()["created_at"] == later["created_at"]
+    # A phone running 1.0.9 only sends text, photos, day and item.
+    await client.patch(path, headers=headers, json={"text": "Nửa đêm"})
+    listed = (await client.get(url(trip), headers=headers)).json()
+    saved = next(e for e in listed if e["id"] == later["id"])
+    assert (saved["day"], saved["memory_time"], saved["text"]) == ("2027-01-01", "00:00", "Nửa đêm")
+    for invalid in ["24:00", "09:60", "8:00", 12, None]:
+        res = await client.patch(path, headers=headers, json={"memory_time": invalid})
+        assert res.status_code == 422
 
 
 async def test_validation(

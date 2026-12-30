@@ -43,6 +43,7 @@ def _out(
     return JournalOut(
         id=entry.id,
         day=entry.day,
+        memory_time=entry.memory_time,
         item_id=entry.item_id,
         place_name=entry.place_name,
         text=entry.text,
@@ -112,7 +113,9 @@ async def list_entries(
         select(JournalEntry, User.display_name)
         .outerjoin(User, User.id == JournalEntry.author_id)
         .where(JournalEntry.trip_id == access.trip.id)
-        .order_by(JournalEntry.day, JournalEntry.created_at, JournalEntry.id)
+        .order_by(
+            JournalEntry.day, JournalEntry.memory_time, JournalEntry.created_at, JournalEntry.id
+        )
     )
     return [_out(storage, entry, name, access) for entry, name in rows]
 
@@ -144,6 +147,8 @@ async def create_entry(
         text=body.text,
         photo_keys=photos,
     )
+    if body.memory_time is not None:
+        entry.memory_time = body.memory_time
     session.add(entry)
     trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
@@ -171,6 +176,10 @@ async def update_entry(
             raise _validation("Thiếu ngày")
         _check_day(trip, body.day)
         entry.day = body.day
+    if "memory_time" in fields:
+        if body.memory_time is None:
+            raise _validation("Thiếu giờ kỷ niệm")
+        entry.memory_time = body.memory_time
     if "item_id" in fields and body.item_id != entry.item_id:
         entry.item_id = body.item_id
         entry.place_name = await _item_title(session, trip, body.item_id) if body.item_id else None

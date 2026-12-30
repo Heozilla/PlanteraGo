@@ -1,3 +1,5 @@
+import 'dart:core' hide Symbol;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -128,8 +130,15 @@ class _VietmapViewState extends State<VietmapView> with WidgetsBindingObserver {
       '${d.boundary.length}:${d.boundary.first.isEmpty ? '' : d.boundary.first.first}',
   ].join(',');
 
-  void _onCircleTapped(Circle circle) {
-    final itemId = circle.data?['itemId'];
+  void _onCircleTapped(Circle circle) => _tapPin(circle.options.geometry, circle.data?['itemId']);
+
+  void _onSymbolTapped(Symbol symbol) => _tapPin(symbol.options.geometry, symbol.data?['itemId']);
+
+  void _tapPin(LatLng? point, Object? itemId) {
+    if (!mounted) return;
+    if (point != null) {
+      _controller?.animateCamera(CameraUpdate.newLatLngZoom(point, 15));
+    }
     final onTap = widget.data.onMarkerTap;
     if (itemId == null || onTap == null) return;
     for (final marker in widget.data.markers) {
@@ -189,6 +198,7 @@ class _VietmapViewState extends State<VietmapView> with WidgetsBindingObserver {
           textSize: 13,
           textColor: '#FFFFFF',
         ),
+        {'itemId': m.item.id},
       );
     }
   }
@@ -238,6 +248,7 @@ class _VietmapViewState extends State<VietmapView> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _controller?.onCircleTapped.remove(_onCircleTapped);
+    _controller?.onSymbolTapped.remove(_onSymbolTapped);
     super.dispose();
   }
 
@@ -279,6 +290,7 @@ class _VietmapViewState extends State<VietmapView> with WidgetsBindingObserver {
           onMapCreated: (controller) {
             _controller = controller;
             controller.onCircleTapped.add(_onCircleTapped);
+            controller.onSymbolTapped.add(_onSymbolTapped);
           },
           onStyleLoadedCallback: () {
             _styleReady = true;
