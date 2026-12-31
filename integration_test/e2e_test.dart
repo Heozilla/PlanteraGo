@@ -81,6 +81,11 @@ void main() {
 
     Future<void> logout() async {
       await tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Tôi')));
+      await tester.scrollUntilVisible(
+        find.text('Đăng xuất'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tapText('Đăng xuất');
       await tapKey('logout.confirm');
       await waitFor(find.text('Chào mừng trở lại'));

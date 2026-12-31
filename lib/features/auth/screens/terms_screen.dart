@@ -6,6 +6,7 @@ import '../../../core/api/api_error.dart';
 import '../../../core/links.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/primary_button.dart';
+import '../../safety/report_screen.dart';
 import '../auth_controller.dart';
 
 class TermsScreen extends ConsumerStatefulWidget {
@@ -93,6 +94,11 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
                       trailing: const Icon(Icons.open_in_new, size: 18),
                       onTap: () => openPublicPage(context, ref, path),
                     ),
+                  TextButton.icon(
+                    onPressed: () => reportFromTerms(context),
+                    icon: const Icon(Icons.flag_outlined),
+                    label: const Text('Báo cáo chuyến đi'),
+                  ),
                   const Divider(),
                   if (version == null)
                     const Padding(

@@ -6,6 +6,7 @@ import '../../core/links.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
+import '../safety/restrictions.dart';
 import 'visited_card.dart';
 
 /// The "Tôi" tab: profile header, visited provinces, account actions.
@@ -170,6 +171,16 @@ class MeScreen extends ConsumerWidget {
                     ),
                     trailing: const Icon(Icons.open_in_new, size: 18, color: AppColors.textMuted),
                     onTap: () => openPublicPage(context, ref, '/privacy'),
+                  ),
+                  const Divider(height: 1, indent: 68),
+                  ListTile(
+                    leading: const _SettingsIcon(icon: Icons.block),
+                    title: const Text(
+                      'Người đã chặn',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, size: 18, color: AppColors.textMuted),
+                    onTap: () => showRestrictions(context),
                   ),
                   const Divider(height: 1, indent: 68),
                   ListTile(

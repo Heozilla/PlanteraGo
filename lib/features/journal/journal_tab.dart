@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../itinerary/item_tile.dart';
 import '../itinerary/trip_detail_controller.dart';
+import '../safety/report_screen.dart';
 import 'journal_repository.dart';
 import 'journal_sheet.dart';
 
@@ -144,18 +145,27 @@ class _EntryCard extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (canEdit || entry.canDelete)
+              if (canEdit || entry.canDelete || !entry.mine)
                 PopupMenuButton<String>(
                   key: Key('journal.menu.${entry.id}'),
                   tooltip: 'Tuỳ chọn',
                   onSelected: (value) {
                     if (value == 'edit') {
                       showJournalSheet(context, detail: detail, entry: entry);
-                    } else {
+                    } else if (value == 'report') {
+                      ReportScreen(
+                        tripId: detail.trip.id,
+                        kind: 'journal',
+                        targetId: entry.id,
+                        title: 'Báo cáo bài nhật ký',
+                      ).open(context);
+                    } else if (value == 'delete') {
                       _delete(context, ref);
                     }
                   },
                   itemBuilder: (context) => [
+                    if (!entry.mine)
+                      const PopupMenuItem(value: 'report', child: Text('Báo cáo nội dung')),
                     if (canEdit) const PopupMenuItem(value: 'edit', child: Text('Sửa')),
                     if (entry.canDelete) const PopupMenuItem(value: 'delete', child: Text('Xoá')),
                   ],
@@ -192,7 +202,7 @@ class _EntryCard extends ConsumerWidget {
                 ],
                 if (entry.photoUrls.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  _PhotoGrid(urls: entry.photoUrls),
+                  _PhotoGrid(entry: entry, tripId: detail.trip.id),
                 ],
               ],
             ),
@@ -204,13 +214,15 @@ class _EntryCard extends ConsumerWidget {
 }
 
 class _PhotoGrid extends StatelessWidget {
-  const _PhotoGrid({required this.urls});
+  const _PhotoGrid({required this.entry, required this.tripId});
 
-  final List<String> urls;
+  final JournalEntry entry;
+  final String tripId;
+  List<String> get urls => entry.photoUrls;
 
   void _open(BuildContext context, int index) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => PhotoViewerScreen(urls: urls, initialIndex: index),
+      builder: (_) => PhotoViewerScreen(entry: entry, tripId: tripId, initialIndex: index),
     ),
   );
 
@@ -247,23 +259,60 @@ class _PhotoGrid extends StatelessWidget {
 }
 
 /// Full-screen photos: swipe between them, pinch to zoom.
-class PhotoViewerScreen extends StatelessWidget {
-  const PhotoViewerScreen({super.key, required this.urls, this.initialIndex = 0});
+class PhotoViewerScreen extends StatefulWidget {
+  const PhotoViewerScreen({
+    super.key,
+    required this.entry,
+    required this.tripId,
+    this.initialIndex = 0,
+  });
 
-  final List<String> urls;
+  final JournalEntry entry;
+  final String tripId;
   final int initialIndex;
+
+  @override
+  State<PhotoViewerScreen> createState() => _PhotoViewerScreenState();
+}
+
+class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
+  late final _controller = PageController(initialPage: widget.initialIndex);
+  late int _index = widget.initialIndex;
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
-    appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
+      actions: [
+        if (!widget.entry.mine)
+          IconButton(
+            tooltip: 'Báo cáo ảnh',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => ReportScreen(
+              tripId: widget.tripId,
+              kind: 'journal',
+              targetId: widget.entry.id,
+              photoKey: widget.entry.photoKeys[_index],
+              title: 'Báo cáo ảnh',
+            ).open(context),
+          ),
+      ],
+    ),
     body: PageView.builder(
-      controller: PageController(initialPage: initialIndex),
-      itemCount: urls.length,
+      controller: _controller,
+      onPageChanged: (i) => _index = i,
+      itemCount: widget.entry.photoUrls.length,
       itemBuilder: (_, i) => InteractiveViewer(
         maxScale: 4,
         child: Center(
-          child: CachedNetworkImage(imageUrl: urls[i], fit: BoxFit.contain),
+          child: CachedNetworkImage(imageUrl: widget.entry.photoUrls[i], fit: BoxFit.contain),
         ),
       ),
     ),

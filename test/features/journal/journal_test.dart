@@ -182,7 +182,13 @@ void main() {
     expect(find.text('Tới nơi rồi'), findsOneWidget);
     expect(find.text('Bình'), findsOneWidget);
     expect(find.byKey(const Key('journal.add')), findsNothing);
-    expect(find.byKey(const Key('journal.menu.j0')), findsNothing);
+    await tester.tap(find.byKey(const Key('journal.menu.j0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Xoá'), findsNothing);
+    expect(find.text('Sửa'), findsNothing);
+    await tester.tap(find.text('Báo cáo nội dung'));
+    await tester.pumpAndSettle();
+    expect(find.text('Báo cáo bài nhật ký'), findsOneWidget);
   });
 
   testWidgets('journal_author_deletes_entry', (tester) async {
