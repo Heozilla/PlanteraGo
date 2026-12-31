@@ -2,7 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/api_error.dart';
 import '../../core/format.dart';
+import '../itinerary/trip_cache.dart';
 import 'models.dart';
 
 /// `/trips` endpoints. Every method throws [ApiError].
@@ -65,10 +67,27 @@ final tripsRepositoryProvider = Provider<TripsRepository>(
 );
 
 /// The trips tab list; invalidate it after creating, editing or leaving a trip.
-final tripsProvider = FutureProvider.autoDispose<List<TripSummary>>(
-  (ref) => ref.watch(tripsRepositoryProvider).list(),
-);
+final tripsProvider = FutureProvider.autoDispose<List<TripSummary>>((ref) async {
+  final cache = ref.watch(tripCacheProvider);
+  final session = cache.session;
+  final trips = await ref.watch(tripsRepositoryProvider).list();
+  if (ref.mounted && cache.session == session) {
+    // /trips returns all memberships, without pagination.
+    final ids = trips.map((trip) => trip.id).toSet();
+    await cache.removeWhere((id) => !ids.contains(id));
+  }
+  return trips;
+});
 
-final tripProvider = FutureProvider.autoDispose.family<Trip, String>(
-  (ref, id) => ref.watch(tripsRepositoryProvider).get(id),
-);
+final tripProvider = FutureProvider.autoDispose.family<Trip, String>((ref, id) async {
+  final cache = ref.watch(tripCacheProvider);
+  final access = cache.accessFor(id);
+  try {
+    return await ref.watch(tripsRepositoryProvider).get(id);
+  } on ApiError catch (e) {
+    if (cache.accessFor(id) == access && (e.status == 403 || e.status == 404)) {
+      await cache.remove(id);
+    }
+    rethrow;
+  }
+});

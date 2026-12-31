@@ -69,6 +69,7 @@ Vercel hiện bản ghi cần tạo cho mỗi domain (thường `A @ 76.76.21.21
 ```powershell
 curl.exe https://api.plantera.io.vn/api/v1/health
 curl.exe -I https://plantera.io.vn/privacy
+curl.exe -I https://plantera.io.vn/terms
 ```
 
 Health phải trả `{"status":"ok",…}`. Lỗi cấu hình nằm ở Vercel → Deployments → Logs

@@ -4,7 +4,7 @@
 
 Tài liệu này dành cho chủ dự án. Kết quả cuối cùng:
 
-- `https://<WEB_DOMAIN>`: trang giới thiệu, `/privacy`, `/delete-account`, link mời `/j/<token>`, `/.well-known/assetlinks.json`.
+- `https://<WEB_DOMAIN>`: trang giới thiệu, `/terms`, `/privacy`, `/delete-account`, link mời `/j/<token>`, `/.well-known/assetlinks.json`.
 - `https://<API_DOMAIN>/api/v1`: API cho app Android.
 
 Mọi thứ chạy bằng Docker Compose trên một VPS. Caddy tự lấy chứng chỉ HTTPS từ Let's Encrypt. Migration database tự chạy trước khi backend khởi động.
@@ -167,6 +167,7 @@ Thử: trong app chọn "Quên mật khẩu" với email của bạn, mã 6 số
 
 - [ ] `https://<API_DOMAIN>/api/v1/health` trả `status: ok`.
 - [ ] `https://<WEB_DOMAIN>/privacy` hiển thị đúng, không còn chỗ `[...]`.
+- [ ] `https://<WEB_DOMAIN>/terms` hiển thị đúng phiên bản điều khoản và địa chỉ nhận báo cáo, mở được khi chưa đăng nhập.
 - [ ] `https://<WEB_DOMAIN>/delete-account` hiện form; nút Google hiện nếu đã đặt `GOOGLE_WEB_CLIENT_ID`.
 - [ ] Tạo chuyến đi và lời mời trong app, mở link `/j/...` trên trình duyệt: thấy tên chuyến đi và mã phòng.
 - [ ] Quên mật khẩu: email tới nơi.

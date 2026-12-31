@@ -6,6 +6,7 @@ import '../../core/api/api_error.dart';
 import '../../core/format.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
+import '../safety/report_screen.dart';
 import '../trips/trips_repository.dart';
 import 'members_repository.dart';
 
@@ -165,6 +166,17 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
           label: 'Tham gia',
           busy: _busy,
           onPressed: _join,
+        ),
+        TextButton.icon(
+          icon: const Icon(Icons.flag_outlined),
+          label: const Text('Báo cáo lời mời'),
+          onPressed: _busy
+              ? null
+              : () => ReportScreen(
+                  tripId: p.tripId,
+                  title: 'Báo cáo lời mời',
+                  invite: _key.$1 != null ? InviteRef.code(_key.$1!) : InviteRef.token(_key.$2!),
+                ).open(context),
         ),
       ],
     );

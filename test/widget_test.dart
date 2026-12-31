@@ -2,13 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:planterago/core/api/api_client.dart';
 import 'package:planterago/core/api/token_store.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/main.dart';
 
 void main() {
   testWidgets('Splash hiện logo và tên app, rồi chuyển sang đăng nhập', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [tokenStoreProvider.overrideWithValue(MemoryTokenStore())],
+        overrides: [
+          tokenStoreProvider.overrideWithValue(MemoryTokenStore()),
+          tripCacheProvider.overrideWithValue(MemoryTripCache()),
+        ],
         child: const PlanteraGoApp(),
       ),
     );

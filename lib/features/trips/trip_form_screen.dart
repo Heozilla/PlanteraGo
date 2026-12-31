@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
@@ -10,6 +11,7 @@ import '../../core/media/upload_image.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
+import '../itinerary/trip_cache.dart';
 import '../itinerary/trip_detail_controller.dart';
 import '../places/place_search_sheet.dart';
 import '../provinces/provinces.dart';
@@ -53,7 +55,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
   /// The trip as last loaded (edit mode): its version is sent with the update.
   Trip? _original;
   String? _coverKey;
-  String? _coverPath;
+  XFile? _cover;
   bool _removeCover = false;
   Place? _destination;
 
@@ -81,7 +83,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     _start = trip.startDate;
     _end = trip.endDate;
     _coverKey = null;
-    _coverPath = null;
+    _cover = null;
     _removeCover = false;
     _destination = trip.destination;
   }
@@ -155,24 +157,14 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
 
   Future<void> _pickCover() async {
     _dropFocus();
-    final file = await pickPhoto();
+    final file = await ref.read(galleryPickerProvider)();
     if (file == null || !mounted) return;
     setState(() {
-      _busy = true;
+      _cover = file;
+      _coverKey = null;
+      _removeCover = false;
       _error = null;
     });
-    try {
-      final key = await ref.read(imageUploaderProvider).upload(file, purpose: 'trip_cover');
-      setState(() {
-        _coverKey = key;
-        _coverPath = file.path;
-        _removeCover = false;
-      });
-    } on ApiError catch (e) {
-      setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Map<String, dynamic> _changes(Trip original) => {
@@ -199,6 +191,10 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
       _error = null;
     });
     try {
+      if (_cover != null) {
+        _coverKey ??= await ref.read(imageUploaderProvider).upload(_cover!, purpose: 'trip_cover');
+        if (!mounted) return;
+      }
       final repo = ref.read(tripsRepositoryProvider);
       final Trip saved;
       final original = _original;
@@ -223,9 +219,11 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
                 changes: changes,
                 confirmDeleteItems: confirmDeleteItems,
               );
+        if (!mounted) return;
         ref.invalidate(tripProvider(original.id));
         ref.invalidate(tripDetailProvider(original.id));
       }
+      if (!mounted) return;
       ref.invalidate(tripsProvider);
       router.go('/trips/${saved.id}');
     } on ApiError catch (e) {
@@ -306,10 +304,15 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
+      final cache = ref.read(tripCacheProvider);
+      final session = cache.session;
       await ref.read(tripsRepositoryProvider).delete(trip.id);
+      if (cache.session != session) return;
+      await cache.remove(trip.id);
+      if (!mounted) return;
       ref.invalidate(tripsProvider);
       router.go('/trips');
     } on ApiError catch (e) {
@@ -344,8 +347,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
     final theme = Theme.of(context);
     final province = _provinceCode == null ? null : kProvinceByCode[_provinceCode!];
     final datesError = _submitted ? validateTripDates(_start, _end, earliest: _earliest) : null;
-    final hasCover =
-        !_removeCover && (_coverPath != null || (trip?.coverUrl != null && _coverKey == null));
+    final hasCover = !_removeCover && (_cover != null || trip?.coverUrl != null);
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: SingleChildScrollView(
@@ -362,12 +364,15 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
                   boxShadow: AppColors.cardShadows,
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: _coverPath != null
-                    ? SizedBox(height: 172, child: Image.file(File(_coverPath!), fit: BoxFit.cover))
+                child: _cover != null
+                    ? SizedBox(
+                        height: 172,
+                        child: Image.file(File(_cover!.path), fit: BoxFit.cover),
+                      )
                     : TripCover(url: _removeCover ? null : trip?.coverUrl, height: 172),
               ),
               const SizedBox(height: 6),
-              Row(
+              Wrap(
                 children: [
                   TextButton.icon(
                     onPressed: _busy ? null : _pickCover,
@@ -381,7 +386,7 @@ class TripFormScreenState extends ConsumerState<TripFormScreen> {
                           : () => setState(() {
                               _removeCover = true;
                               _coverKey = null;
-                              _coverPath = null;
+                              _cover = null;
                             }),
                       icon: const Icon(Icons.delete_outline),
                       label: const Text('Gỡ ảnh'),

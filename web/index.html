@@ -13,8 +13,9 @@
   p { max-width: 520px; margin: 0 auto 24px; line-height: 1.6; opacity: .95; }
   a.button { display: inline-block; background: #fff; color: #0044F2; font-weight: 700;
              padding: 14px 24px; border-radius: 12px; text-decoration: none; }
-  nav { margin-top: 28px; font-size: .9rem; }
-  nav a { color: #fff; margin: 0 10px; }
+  nav { margin-top: 28px; font-size: .9rem; display: flex; flex-wrap: wrap;
+        justify-content: center; gap: 14px 20px; }
+  nav a { color: #fff; }
 </style>
 </head>
 <body>
@@ -22,7 +23,12 @@
   <h1>PlanteraGo</h1>
   <p>Cùng cả nhóm lên lịch trình du lịch theo từng giờ, tìm địa điểm nổi bật, xem tuyến đường trên bản đồ và chia sẻ chuyến đi bằng link hoặc mã phòng.</p>
   <a class="button" href="https://play.google.com/store/apps/details?id=com.planterago.app">Tải trên Google Play</a>
-  <nav><a href="/privacy">Chính sách quyền riêng tư</a> <a href="/delete-account">Xoá tài khoản</a></nav>
+  <nav>
+    <a href="/terms">Điều khoản sử dụng</a>
+    <a href="/privacy">Chính sách quyền riêng tư</a>
+    <a href="/delete-data">Xoá dữ liệu riêng</a>
+    <a href="/delete-account">Xoá tài khoản</a>
+  </nav>
 </main>
 </body>
 </html>

@@ -10,14 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import TripAccess
 from app.core.errors import AppError
-from app.models import ItineraryItem, JournalEntry, Trip, User
+from app.models import ItineraryItem, JournalEntry, Trip, User, UserBlock
 from app.modules.itinerary.service import lock_trip_for_write
 from app.modules.journal.schemas import JournalCreate, JournalOut, JournalUpdate
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
-    delete_quietly,
-    require_owned_key,
+    claim_upload,
+    commit_with_media_deletes,
 )
 
 MAX_ENTRIES = 500
@@ -88,9 +88,9 @@ async def _check_photos(
 ) -> list[str]:
     unique = list(dict.fromkeys(keys))
     new = [k for k in unique if k not in already]
-    for key in new:
+    for key in sorted(new):
         try:
-            require_owned_key(key, "journal", user.id)
+            await claim_upload(session, key, "journal", user.id)
         except InvalidMediaKey:
             raise _validation("Ảnh không hợp lệ") from None
     if new:
@@ -112,7 +112,15 @@ async def list_entries(
     rows = await session.execute(
         select(JournalEntry, User.display_name)
         .outerjoin(User, User.id == JournalEntry.author_id)
-        .where(JournalEntry.trip_id == access.trip.id)
+        .where(
+            JournalEntry.trip_id == access.trip.id,
+            ~select(UserBlock)
+            .where(
+                UserBlock.user_id == access.member.user_id,
+                UserBlock.blocked_id == JournalEntry.author_id,
+            )
+            .exists(),
+        )
         .order_by(
             JournalEntry.day, JournalEntry.memory_time, JournalEntry.created_at, JournalEntry.id
         )
@@ -195,10 +203,8 @@ async def update_entry(
         raise _validation("Hãy viết vài dòng hoặc thêm ít nhất một ảnh")
     entry.updated_at = func.clock_timestamp()  # type: ignore[assignment]
     trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
-    await session.commit()
+    await commit_with_media_deletes(session, storage, removed)
     await session.refresh(entry)
-    for key in removed:
-        await delete_quietly(storage, key)
     return _out(storage, entry, user.display_name, access)
 
 
@@ -212,9 +218,7 @@ async def delete_entry(
     photos = list(entry.photo_keys)
     await session.delete(entry)
     trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
-    await session.commit()
-    for key in photos:
-        await delete_quietly(storage, key)
+    await commit_with_media_deletes(session, storage, photos)
 
 
 async def discard_unused_photos(
@@ -223,9 +227,9 @@ async def discard_unused_photos(
     """Deletes photos the user uploaded for a journal post they then abandoned. Keys that are not
     the user's own journal uploads, or that an entry uses, are left alone."""
     mine = []
-    for key in dict.fromkeys(keys):
+    for key in sorted(set(keys)):
         try:
-            require_owned_key(key, "journal", user.id)
+            await claim_upload(session, key, "journal", user.id)
         except InvalidMediaKey:
             continue
         mine.append(key)
@@ -235,6 +239,4 @@ async def discard_unused_photos(
         select(JournalEntry.photo_keys).where(JournalEntry.photo_keys.has_any(array(mine)))
     )
     used = {k for keys_ in used_rows for k in keys_}
-    for key in mine:
-        if key not in used:
-            await delete_quietly(storage, key)
+    await commit_with_media_deletes(session, storage, set(mine) - used)

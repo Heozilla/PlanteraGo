@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import RefreshToken, Trip, User, VisitedProvince
 from app.modules.auth.google import get_optional_google_verifier
 from app.modules.media.storage import FakeStorage, get_storage
+from app.modules.users.service import delete_account
 from tests.conftest import client_for
 from tests.factories import add_member, make_user
 from tests.fakes import FakeGoogleVerifier
 from tests.integration.test_itinerary import add_item
+from tests.integration.test_journal import add_entry, photo
 from tests.integration.trip_helpers import TRIPS, auth_for, create_trip
 
 ME = "/api/v1/me"
@@ -160,6 +162,69 @@ async def test_delete_solo_trip_deleted(
     assert await session.get(Trip, solo["id"]) is None
     assert await session.get(Trip, removed["id"]) is None
     assert cover in storage.deleted
+
+
+@pytest.mark.parametrize("soft_deleted", [False, True])
+async def test_delete_owner_cleans_up_journal_photos_before_trip_cascade(
+    client: httpx.AsyncClient, user: User, storage: FakeStorage, soft_deleted: bool
+) -> None:
+    trip = await create_trip(client, user)
+    keys = [photo(user, "a"), photo(user, "b")]
+    await add_entry(client, trip, user, photo_keys=keys)
+    if soft_deleted:
+        response = await client.delete(f"{TRIPS}/{trip['id']}", headers=auth_for(user))
+        assert response.status_code == 204
+
+    assert (await delete_me(client, user, {"password": PASSWORD})).status_code == 204
+    assert sorted(storage.deleted) == keys
+
+
+async def test_delete_owner_only_removes_media_no_longer_in_use(
+    client: httpx.AsyncClient, user: User, session: AsyncSession, storage: FakeStorage
+) -> None:
+    editor = await make_user(session)
+    cover = f"covers/{user.id}/shared.jpg"
+    kept = await create_trip(client, user, cover_key=cover)
+    removed = await create_trip(client, user, cover_key=cover)
+    for trip in (kept, removed):
+        await add_member(session, trip["id"], editor, "editor")
+    await add_entry(client, kept, user, photo_keys=[photo(user)])
+    await add_entry(client, kept, editor, photo_keys=[photo(editor, "keep")])
+    await add_entry(client, removed, editor, photo_keys=[photo(editor, "remove")])
+    response = await client.delete(f"{TRIPS}/{removed['id']}", headers=auth_for(user))
+    assert response.status_code == 204
+
+    assert (await delete_me(client, user, {"password": PASSWORD})).status_code == 204
+    assert sorted(storage.deleted) == sorted([photo(user), photo(editor, "remove")])
+    journal = await client.get(f"{TRIPS}/{kept['id']}/journal", headers=auth_for(editor))
+    assert journal.status_code == 200
+    assert [entry["photo_keys"] for entry in journal.json()] == [[photo(editor, "keep")]]
+
+
+async def test_delete_account_commit_failure_preserves_media(
+    client: httpx.AsyncClient,
+    user: User,
+    session: AsyncSession,
+    storage: FakeStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    trip = await create_trip(client, user, cover_key=f"covers/{user.id}/bia.jpg")
+    keys = [photo(user)]
+    await add_entry(client, trip, user, photo_keys=keys)
+    headers = auth_for(user)
+
+    async def fail_commit() -> None:
+        raise RuntimeError("commit failed")
+
+    monkeypatch.setattr(session, "commit", fail_commit)
+    with pytest.raises(RuntimeError, match="commit failed"):
+        await delete_account(session, user, storage)
+    await session.rollback()
+
+    assert storage.deleted == []
+    journal = await client.get(f"{TRIPS}/{trip['id']}/journal", headers=headers)
+    assert journal.status_code == 200
+    assert [entry["photo_keys"] for entry in journal.json()] == [keys]
 
 
 async def test_member_trips_stay_for_others(

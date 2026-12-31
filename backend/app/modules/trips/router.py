@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser, TripAccess, require_trip_role
+from app.core.terms import require_terms
 from app.modules.media.storage import Storage
 from app.modules.trips import service
 from app.modules.trips.schemas import (
@@ -30,7 +31,7 @@ async def list_trips(
     return await service.list_trips(session, storage, request.app.state.settings, user)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_terms)])
 async def create_trip(
     body: TripCreate, user: CurrentUser, session: DbSession, storage: Storage
 ) -> TripOut:
@@ -40,10 +41,12 @@ async def create_trip(
 
 @router.get("/{trip_id}")
 async def get_trip(access: Viewer, session: DbSession, storage: Storage) -> TripOut:
-    return await service.trip_out(session, storage, access.trip, access.member.role)
+    return await service.trip_out(
+        session, storage, access.trip, access.member.role, access.member.user_id
+    )
 
 
-@router.patch("/{trip_id}")
+@router.patch("/{trip_id}", dependencies=[Depends(require_terms)])
 async def update_trip(
     body: TripUpdate, access: Editor, user: CurrentUser, session: DbSession, storage: Storage
 ) -> TripOut:

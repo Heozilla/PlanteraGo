@@ -64,6 +64,7 @@ class TripOut(TripSummary):
 
 
 class MemberOut(BaseModel):
+    blocked: bool = False
     user_id: uuid.UUID
     display_name: str
     avatar_url: str | None

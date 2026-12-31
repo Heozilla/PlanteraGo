@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/api_error.dart';
+import '../itinerary/trip_cache.dart';
 import 'data/auth_repository.dart';
 import 'data/google_auth.dart';
 import 'data/models.dart';
@@ -15,11 +16,33 @@ import 'data/models.dart';
 class AuthController extends AsyncNotifier<Me?> {
   @override
   Future<Me?> build() async {
-    final sub = ref.watch(sessionEventsProvider).expired.listen((_) {
+    final cache = ref.read(tripCacheProvider);
+    final events = ref.watch(sessionEventsProvider);
+    final sub = events.expired.listen((_) {
+      unawaited(cache.setUser(null));
       state = const AsyncData(null);
     });
     ref.onDispose(sub.cancel);
+    final terms = events.termsRequired.listen((version) {
+      final me = state.value;
+      if (me == null || version < (me.termsVersion ?? 0)) return;
+      state = AsyncData(
+        Me.fromJson({
+          ...me.toJson(),
+          'terms_version': version,
+          'accepted_terms_version': null,
+          'terms_accepted_at': null,
+        }),
+      );
+    });
+    ref.onDispose(terms.cancel);
 
+    final user = await _restore();
+    await cache.setUser(user?.id);
+    return user;
+  }
+
+  Future<Me?> _restore() async {
     final store = ref.read(tokenStoreProvider);
     if (await store.access() == null) return null;
     try {
@@ -50,8 +73,12 @@ class AuthController extends AsyncNotifier<Me?> {
 
   Future<void> refreshMe() async {
     final me = await ref.read(authRepositoryProvider).me();
-    await ref.read(tokenStoreProvider).saveUser(me);
-    state = AsyncData(me);
+    if (state.value?.id == me.id) await setMe(me);
+  }
+
+  Future<void> acceptTerms(int version) async {
+    final me = await ref.read(authRepositoryProvider).acceptTerms(version);
+    if (state.value?.id == me.id && state.value?.termsVersion == version) await setMe(me);
   }
 
   /// After the profile changed on the server.
@@ -63,6 +90,7 @@ class AuthController extends AsyncNotifier<Me?> {
   /// The account no longer exists (deleted): forget the session on this device.
   Future<void> signOutLocally() async {
     await ref.read(tokenStoreProvider).clear();
+    await ref.read(tripCacheProvider).setUser(null);
     unawaited(ref.read(googleAuthProvider).signOut());
     state = const AsyncData(null);
   }
@@ -77,14 +105,13 @@ class AuthController extends AsyncNotifier<Me?> {
         // Still sign out on this device; the refresh token expires on its own.
       }
     }
-    await store.clear();
-    unawaited(ref.read(googleAuthProvider).signOut());
-    state = const AsyncData(null);
+    await signOutLocally();
   }
 
   Future<void> _signIn(Future<TokenPair> Function() call) async {
     final pair = await call();
     await ref.read(tokenStoreProvider).save(pair);
+    await ref.read(tripCacheProvider).setUser(pair.user.id);
     state = AsyncData(pair.user);
   }
 }

@@ -1,7 +1,7 @@
 """Profile and visited provinces."""
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.core.security import verify_password
+from app.core.terms import TERMS_VERSION
 from app.models import (
     JournalEntry,
     Province,
@@ -23,10 +24,27 @@ from app.modules.auth.google import GoogleVerifier, InvalidGoogleToken
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
-    delete_quietly,
-    require_owned_key,
+    claim_upload,
+    commit_with_media_deletes,
 )
 from app.modules.users.schemas import DeleteMeIn, MeUpdate
+
+
+async def accept_terms(session: AsyncSession, user: User, version: int) -> None:
+    # A retry or simultaneous acceptance on a second device keeps the first timestamp.
+    await session.refresh(user, with_for_update=True)
+    previous = user.accepted_terms_version
+    if version != TERMS_VERSION or (previous is not None and previous > version):
+        raise AppError(
+            "terms_version_changed",
+            "Điều khoản đã thay đổi. Vui lòng đọc lại phiên bản mới trước khi đồng ý.",
+            409,
+            extra={"terms_version": TERMS_VERSION},
+        )
+    if previous != version or user.terms_accepted_at is None:
+        user.accepted_terms_version = version
+        user.terms_accepted_at = datetime.now(UTC)
+    await session.commit()
 
 
 def invalid_media_key() -> AppError:
@@ -45,13 +63,12 @@ async def update_me(
     if "avatar_key" in fields:
         if body.avatar_key is not None:
             try:
-                require_owned_key(body.avatar_key, "avatar", user.id)
+                await claim_upload(session, body.avatar_key, "avatar", user.id)
             except InvalidMediaKey as exc:
                 raise invalid_media_key() from exc
         user.avatar_key = body.avatar_key
-    await session.commit()
-    if old_avatar and old_avatar != user.avatar_key:
-        await delete_quietly(storage, old_avatar)
+    removed = [old_avatar] if old_avatar and old_avatar != user.avatar_key else []
+    await commit_with_media_deletes(session, storage, removed)
 
 
 async def list_provinces(session: AsyncSession) -> list[Province]:
@@ -175,26 +192,23 @@ async def verify_reauth(user: User, body: DeleteMeIn, verifier: GoogleVerifier |
     )
 
 
-async def _hand_over_or_drop(session: AsyncSession, trip: Trip, user_id: uuid.UUID) -> str | None:
-    """Give an owned trip to the earliest editor (else the earliest member). Returns the cover
-    key to delete when the trip is dropped instead (no one else in it, or already deleted)."""
-    heir = None
-    if trip.deleted_at is None:
-        heir = await session.scalar(
-            select(TripMember)
-            .where(TripMember.trip_id == trip.id, TripMember.user_id != user_id)
-            .order_by((TripMember.role != "editor"), TripMember.joined_at, TripMember.user_id)
-            .limit(1)
-            .with_for_update()
-        )
+async def _hand_over(session: AsyncSession, trip: Trip, user_id: uuid.UUID) -> bool:
+    """Transfer to the earliest editor or member. A deleted or solo trip must be removed."""
+    if trip.deleted_at is not None:
+        return False
+    heir = await session.scalar(
+        select(TripMember)
+        .where(TripMember.trip_id == trip.id, TripMember.user_id != user_id)
+        .order_by((TripMember.role != "editor"), TripMember.joined_at, TripMember.user_id)
+        .limit(1)
+        .with_for_update()
+    )
     if heir is None:
-        cover = trip.cover_key
-        await session.delete(trip)
-        return cover
+        return False
     heir.role = "owner"
     trip.owner_id = heir.user_id
     trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
-    return None
+    return True
 
 
 async def delete_account(session: AsyncSession, user: User, storage: ObjectStorage) -> None:
@@ -204,7 +218,25 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
     trips = await session.scalars(
         select(Trip).where(Trip.owner_id == user.id).order_by(Trip.id).with_for_update()
     )
-    files = [await _hand_over_or_drop(session, trip, user.id) for trip in trips.all()]
+    dropped = [trip for trip in trips if not await _hand_over(session, trip, user.id)]
+
+    # A trip deletion cascades to every journal entry. Collect the keys before that happens,
+    # including other authors' photos only for trips that disappear altogether.
+    photos = await session.scalars(
+        delete(JournalEntry)
+        .where(
+            (JournalEntry.author_id == user.id)
+            | JournalEntry.trip_id.in_([trip.id for trip in dropped])
+        )
+        .returning(JournalEntry.photo_keys)
+    )
+    files = {key for keys in photos for key in keys}
+    for trip in dropped:
+        await session.delete(trip)
+    covers = {trip.cover_key for trip in dropped if trip.cover_key}
+    if user.avatar_key:
+        files.add(user.avatar_key)
+
     # Trips the user was only a member of: tell the other devices someone left.
     await session.execute(
         update(Trip)
@@ -217,17 +249,6 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
             journal_changed_at=func.clock_timestamp(),
         )
     )
-    # Journal entries are the user's own memories (photos): removed with the account.
-    entries = (
-        await session.scalars(select(JournalEntry).where(JournalEntry.author_id == user.id))
-    ).all()
-    for entry in entries:
-        files.extend(entry.photo_keys)
-        await session.delete(entry)
-    files.append(user.avatar_key)
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
     await session.delete(user)
-    await session.commit()
-    for key in files:
-        if key:
-            await delete_quietly(storage, key)
+    await commit_with_media_deletes(session, storage, files, covers=covers)

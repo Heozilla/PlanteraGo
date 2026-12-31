@@ -176,6 +176,7 @@ class Member {
     required this.avatarUrl,
     required this.role,
     required this.joinedAt,
+    this.blocked = false,
   });
 
   final String userId;
@@ -183,6 +184,7 @@ class Member {
   final String? avatarUrl;
   final TripRole role;
   final DateTime joinedAt;
+  final bool blocked;
 
   factory Member.fromJson(Map<String, dynamic> json) => Member(
     userId: json['user_id'] as String,
@@ -190,6 +192,7 @@ class Member {
     avatarUrl: json['avatar_url'] as String?,
     role: TripRole.parse(json['role'] as String),
     joinedAt: DateTime.parse(json['joined_at'] as String),
+    blocked: json['blocked'] as bool? ?? false,
   );
 }
 

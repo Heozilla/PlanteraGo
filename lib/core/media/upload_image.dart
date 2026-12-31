@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,6 +21,8 @@ Future<XFile?> pickPhoto({ImageSource source = ImageSource.gallery}) => ImagePic
   maxHeight: maxImageEdge,
   imageQuality: imageQuality,
 );
+
+final galleryPickerProvider = Provider<Future<XFile?> Function()>((ref) => pickPhoto);
 
 String? contentTypeFor(String name) {
   final lower = name.toLowerCase();
@@ -47,7 +52,15 @@ class ImageUploader {
         message: 'Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP',
       );
     }
-    final bytes = await file.readAsBytes();
+    final Uint8List bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } on FileSystemException {
+      throw const ApiError(
+        code: 'photo_unavailable',
+        message: 'Không đọc được ảnh. Hãy chọn lại ảnh.',
+      );
+    }
     if (bytes.length > maxUploadBytes) {
       throw const ApiError(code: 'file_too_large', message: 'Ảnh quá lớn, tối đa 2 MB');
     }

@@ -47,6 +47,16 @@ async def test_google_creates_user(
     assert user["display_name"] == "An Nguyễn"
     assert user["has_password"] is False
     assert user["has_google"] is True
+    assert user["accepted_terms_version"] is None
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    denied = await client.patch("/api/v1/me", json={"display_name": "Mai"}, headers=headers)
+    assert denied.status_code == 403
+    accepted = await client.post(
+        "/api/v1/me/terms/accept", json={"version": user["terms_version"]}, headers=headers
+    )
+    assert accepted.status_code == 200
+    again = await client.post(GOOGLE, json={"id_token": token})
+    assert again.json()["user"]["terms_accepted_at"] == accepted.json()["terms_accepted_at"]
     assert await user_count(session) == 1
 
 

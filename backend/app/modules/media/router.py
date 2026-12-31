@@ -1,12 +1,16 @@
+from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser
 from app.core.errors import AppError
+from app.core.terms import require_terms
+from app.models import PendingMediaUpload
 from app.modules.journal import service as journal_service
 from app.modules.media.storage import (
     EXTENSIONS,
@@ -31,7 +35,7 @@ class UploadUrlOut(BaseModel):
     public_url: str
 
 
-@router.post("/upload-url")
+@router.post("/upload-url", dependencies=[Depends(require_terms)])
 async def upload_url(
     body: UploadUrlIn, user: CurrentUser, session: DbSession, storage: Storage
 ) -> UploadUrlOut:
@@ -41,11 +45,15 @@ async def upload_url(
     if body.size > MAX_UPLOAD_BYTES:
         raise AppError("file_too_large", "Ảnh quá lớn, tối đa 2 MB", 400)
     key = new_key(body.purpose, user.id, body.content_type)
-    return UploadUrlOut(
+    # Allow a full day for the PUT (signed for 10 minutes) and subsequent save retries.
+    session.add(PendingMediaUpload(key=key, check_after=func.now() + timedelta(days=1)))
+    result = UploadUrlOut(
         upload_url=storage.presign_put(key, body.content_type, body.size),
         key=key,
         public_url=storage.public_url(key),
     )
+    await session.commit()
+    return result
 
 
 class DiscardIn(BaseModel):

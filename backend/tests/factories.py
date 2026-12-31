@@ -1,10 +1,12 @@
 """Test data builders that write straight to the database."""
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
+from app.core.terms import TERMS_VERSION
 from app.models import TripMember, User
 
 
@@ -21,6 +23,8 @@ async def make_user(
         password_hash=hash_password(password) if password else None,
         google_sub=google_sub,
         display_name=display_name,
+        accepted_terms_version=TERMS_VERSION,
+        terms_accepted_at=datetime.now(UTC),
     )
     session.add(user)
     await session.commit()

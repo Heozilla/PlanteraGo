@@ -75,22 +75,28 @@ class TripDetailController extends AsyncNotifier<TripDetail> {
   TripDetailController(this.tripId);
 
   final String tripId;
+  late Object _access;
   Map<String, dynamic>? _tripJson;
 
   ItineraryRepository get _repo => ref.read(itineraryRepositoryProvider);
-  TripCache get _cache => ref.read(tripCacheProvider);
 
   @override
   Future<TripDetail> build() async {
+    final cache = ref.watch(tripCacheProvider);
+    final access = _access = cache.accessFor(tripId);
     try {
       final payload = await _repo.changes(tripId, sinceTheBeginning);
+      if (!ref.mounted || cache.accessFor(tripId) != access) throw const TripGone();
       final detail = _apply(null, payload);
-      await _save(detail);
+      await _save(cache, detail);
+      if (cache.accessFor(tripId) != access) throw const TripGone();
       return detail;
     } on ApiError catch (e) {
+      if (cache.accessFor(tripId) != access) rethrow;
+      if (e.status == 403 || e.status == 404) await cache.remove(tripId);
       if (e.code != 'network') rethrow;
-      final cached = await _cache.read(tripId);
-      if (cached == null) rethrow;
+      final cached = await cache.read(tripId);
+      if (cached == null || cache.accessFor(tripId) != access) rethrow;
       _tripJson = cached.tripJson;
       return TripDetail(
         trip: Trip.fromJson(cached.tripJson),
@@ -106,14 +112,18 @@ class TripDetailController extends AsyncNotifier<TripDetail> {
   Future<void> poll() async {
     final current = state.value;
     if (current == null) return;
+    final cache = ref.read(tripCacheProvider);
+    final access = _access;
+    if (cache.accessFor(tripId) != access) throw const TripGone();
     try {
       final payload = await _repo.changes(tripId, current.serverTime);
+      if (!ref.mounted || cache.accessFor(tripId) != access) return;
       final next = _apply(current, payload);
       state = AsyncData(next);
-      await _save(next);
+      await _save(cache, next);
     } on ApiError catch (e) {
-      if (e.status == 403 || e.status == 404) {
-        await _cache.remove(tripId);
+      if (cache.accessFor(tripId) == access && (e.status == 403 || e.status == 404)) {
+        await cache.remove(tripId);
         throw const TripGone();
       }
     }
@@ -142,10 +152,10 @@ class TripDetailController extends AsyncNotifier<TripDetail> {
     );
   }
 
-  Future<void> _save(TripDetail detail) async {
+  Future<void> _save(TripCache cache, TripDetail detail) async {
     final tripJson = _tripJson;
     if (tripJson == null) return;
-    await _cache.write(
+    await cache.write(
       tripId,
       CachedTrip(
         tripJson: tripJson,

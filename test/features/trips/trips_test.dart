@@ -2,11 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:planterago/core/api/api_error.dart';
 import 'package:planterago/core/format.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/features/trips/models.dart';
 import 'package:planterago/features/trips/trip_form_screen.dart';
 import 'package:planterago/features/trips/trips_repository.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_photos.dart';
 
 Map<String, dynamic> tripJson({
   String id = 't1',
@@ -102,10 +104,26 @@ class FakeTripsRepository implements TripsRepository {
 AppHarness harness(WidgetTester tester, FakeTripsRepository repo) => AppHarness(
   tester,
   today: DateTime(2027, 1, 10),
-  overrides: [tripsRepositoryProvider.overrideWithValue(repo)],
+  overrides: [
+    tripsRepositoryProvider.overrideWithValue(repo),
+    tripCacheProvider.overrideWithValue(MemoryTripCache()),
+  ],
 );
 
 void main() {
+  const cached = CachedTrip(tripJson: {}, itemsJson: [], serverTime: 't');
+
+  testWidgets('refresh discards only trips no longer in the account', (tester) async {
+    final h = harness(tester, FakeTripsRepository([tripJson()]));
+    await h.open('/trips');
+    final cache = h.container.read(tripCacheProvider);
+    await cache.write('t1', cached);
+    await cache.write('removed', cached);
+    await h.container.refresh(tripsProvider.future);
+    expect(await cache.read('t1'), isNotNull);
+    expect(await cache.read('removed'), isNull);
+  });
+
   testWidgets('list_splits_upcoming_and_past', (tester) async {
     final repo = FakeTripsRepository([
       tripJson(id: 'now', name: 'Đang đi Huế', start: '2027-01-09', end: '2027-01-11'),
@@ -225,6 +243,30 @@ void main() {
     expect(find.text('12/01 – 15/01/2027 · 4 ngày'), findsOneWidget);
   });
 
+  testWidgets('cover preview stays local and retry reuses the uploaded cover', (tester) async {
+    final repo = FakeTripsRepository([tripJson()]);
+    repo.nextUpdateError = const ApiError(code: 'network', message: 'Thử lại');
+    final photos = FakePhotos();
+    final h = AppHarness(
+      tester,
+      overrides: [
+        tripsRepositoryProvider.overrideWithValue(repo),
+        tripCacheProvider.overrideWithValue(MemoryTripCache()),
+        ...photos.overrides,
+      ],
+    );
+    await h.open('/trips/t1/edit');
+    await h.tapText('Thêm ảnh bìa');
+    await h.tapText('Đổi ảnh bìa');
+    expect(photos.uploads, isEmpty);
+    await h.tapKey('trip.save');
+    expect(repo.updates.single['cover_key'], 'trip_cover/1.png');
+    await h.tapKey('trip.save');
+    expect(repo.updates.last['cover_key'], 'trip_cover/1.png');
+    expect(photos.uploads, ['trip_cover']);
+    expect(h.location, '/trips/t1');
+  });
+
   testWidgets('edit_conflict_409_shows_reload_dialog', (tester) async {
     final repo = FakeTripsRepository([tripJson(id: 't1', name: 'Đà Lạt', version: 3)]);
     final current = tripJson(id: 't1', name: 'Đà Lạt mộng mơ', version: 4);
@@ -289,9 +331,12 @@ void main() {
     expect(find.byKey(const Key('trip.save')), findsNothing);
 
     await h.go('/trips/o/edit');
+    final cache = h.container.read(tripCacheProvider);
+    await cache.write('o', cached);
     await h.tapKey('trip.delete');
     await h.tapKey('trip.confirmDelete');
     expect(repo.calls, ['delete o']);
+    expect(await cache.read('o'), isNull);
     expect(h.location, '/trips');
   });
 }

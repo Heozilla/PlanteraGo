@@ -10,6 +10,7 @@ import '../../features/auth/data/models.dart';
 import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
+import '../../features/auth/screens/terms_screen.dart';
 import '../../features/itinerary/trip_detail_screen.dart';
 import '../../features/members/join_screen.dart';
 import '../../features/profile/change_password_screen.dart';
@@ -29,11 +30,21 @@ String? authRedirect(AsyncValue<Me?> auth, Uri location) {
   final path = location.path;
   if (path == '/splash') return null;
   if (!auth.hasValue) return null; // still restoring the session
-  final signedIn = auth.value != null;
-  if (!signedIn && !publicPaths.contains(path)) {
+  final me = auth.value;
+  if (me == null) {
+    if (publicPaths.contains(path)) return null;
     return Uri(path: '/login', queryParameters: {'from': location.toString()}).toString();
   }
-  if (signedIn && publicPaths.contains(path)) {
+  if (publicPaths.contains(path)) {
+    return safeFrom(location.queryParameters['from']) ?? '/trips';
+  }
+  if (!me.hasAcceptedTerms) {
+    if (const {'/terms', '/me', '/me/delete', '/me/password', '/me/provinces'}.contains(path)) {
+      return null;
+    }
+    return Uri(path: '/terms', queryParameters: {'from': location.toString()}).toString();
+  }
+  if (path == '/terms') {
     return safeFrom(location.queryParameters['from']) ?? '/trips';
   }
   return null;
@@ -42,7 +53,8 @@ String? authRedirect(AsyncValue<Me?> auth, Uri location) {
 /// Only in-app paths are allowed as a return target (no `//host` or `https://`).
 String? safeFrom(String? from) {
   if (from == null || !from.startsWith('/') || from.startsWith('//')) return null;
-  if (publicPaths.contains(Uri.parse(from).path)) return null;
+  final path = Uri.tryParse(from)?.path;
+  if (path == null || path == '/terms' || publicPaths.contains(path)) return null;
   return from;
 }
 
@@ -67,6 +79,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             RegisterScreen(from: safeFrom(state.uri.queryParameters['from'])),
       ),
       GoRoute(path: '/forgot', builder: (context, state) => const ForgotPasswordScreen()),
+      GoRoute(path: '/terms', builder: (context, state) => const TermsScreen()),
       // `/join?code=|token=` and invite links https://<domain>/j/<token> (Android App Links)
       // open the join screen inside the trips tab.
       GoRoute(

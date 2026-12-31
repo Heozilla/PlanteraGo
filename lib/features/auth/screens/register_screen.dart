@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/api_error.dart';
+import '../../../core/links.dart';
 import '../../../core/validators.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/primary_button.dart';
@@ -115,7 +116,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 enabled: !_busy,
                 onSubmitted: (_) => _submit(),
               ),
-              const SizedBox(height: 24),
+              TextButton(
+                onPressed: () => openPublicPage(context, ref, '/terms'),
+                child: const Text('Đọc Điều khoản sử dụng'),
+              ),
               PrimaryButton(
                 key: const Key('register.submit'),
                 label: 'Đăng ký',

@@ -7,14 +7,17 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
+import '../itinerary/trip_cache.dart';
 import '../itinerary/trip_detail_controller.dart';
+import '../safety/report_screen.dart';
+import '../safety/restrictions.dart';
 import '../trips/models.dart';
 import '../trips/trip_card.dart';
 import '../trips/trips_repository.dart';
 import 'invite_sheet.dart';
 import 'members_repository.dart';
 
-enum _Action { makeEditor, makeViewer, transfer, remove }
+enum _Action { makeEditor, makeViewer, transfer, remove, report, block, ban }
 
 /// "Thành viên" tab: who is in the trip, roles, invites, leaving.
 class MembersTab extends ConsumerWidget {
@@ -54,6 +57,41 @@ class MembersTab extends ConsumerWidget {
     final repo = ref.read(membersRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     switch (action) {
+      case _Action.report:
+        return ReportScreen(
+          tripId: _tripId,
+          title: 'Báo cáo thành viên',
+          kind: 'member',
+          targetId: member.userId,
+        ).open(context);
+      case _Action.block || _Action.ban:
+        final ban = action == _Action.ban;
+        final remove = !ban && member.blocked;
+        if (!await _confirm(
+              context,
+              ban
+                  ? 'Cấm tham gia chuyến đi?'
+                  : remove
+                  ? 'Bỏ chặn thành viên?'
+                  : 'Chặn ${member.displayName}?',
+              ban
+                  ? 'Người này sẽ bị loại và không thể dùng mã, QR hoặc liên kết để tham gia lại cho đến khi bạn bỏ cấm.'
+                  : remove
+                  ? 'Bạn sẽ thấy lại nhật ký và ảnh đại diện của người này.'
+                  : 'Ẩn nhật ký và ảnh đại diện của người này trong mọi chuyến đi. Bạn sẽ không mở được lời mời họ tạo hoặc chuyến họ làm chủ qua mã mời. Cả hai vẫn thấy lịch trình, đồ cần mang và khoản chi chung.',
+              ban
+                  ? 'Cấm tham gia'
+                  : remove
+                  ? 'Bỏ chặn'
+                  : 'Chặn',
+            ) ||
+            !context.mounted) {
+          return;
+        }
+        return _run(
+          messenger,
+          () => changeRestriction(ref, member.userId, tripId: _tripId, ban: ban, remove: remove),
+        );
       case _Action.makeEditor || _Action.makeViewer:
         final role = action == _Action.makeEditor ? TripRole.editor : TripRole.viewer;
         await _run(messenger, () => repo.changeRole(_tripId, member.userId, role));
@@ -104,9 +142,14 @@ class MembersTab extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
     await _run(messenger, () async {
+      final cache = ref.read(tripCacheProvider);
+      final session = cache.session;
       await ref.read(membersRepositoryProvider).leave(_tripId);
+      if (cache.session != session) return;
+      await cache.remove(_tripId);
+      if (!context.mounted) return;
       ref.invalidate(tripsProvider);
       router.go('/trips');
     });
@@ -216,29 +259,43 @@ class MembersTab extends ConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           RoleBadge(list[i].role),
-                          if (role.isOwner && online && list[i].userId != myId)
+                          if (online && list[i].userId != myId)
                             PopupMenuButton<_Action>(
                               key: Key('member.menu.${list[i].userId}'),
                               onSelected: (action) => _onAction(context, ref, list[i], action),
                               itemBuilder: (context) => [
-                                if (list[i].role != TripRole.editor)
-                                  const PopupMenuItem(
-                                    value: _Action.makeEditor,
-                                    child: Text('Đặt quyền Chỉnh sửa'),
-                                  ),
-                                if (list[i].role != TripRole.viewer)
-                                  const PopupMenuItem(
-                                    value: _Action.makeViewer,
-                                    child: Text('Đặt quyền Chỉ xem'),
-                                  ),
                                 const PopupMenuItem(
-                                  value: _Action.transfer,
-                                  child: Text('Chuyển quyền chủ'),
+                                  value: _Action.report,
+                                  child: Text('Báo cáo thành viên'),
                                 ),
-                                const PopupMenuItem(
-                                  value: _Action.remove,
-                                  child: Text('Xoá khỏi chuyến đi'),
+                                PopupMenuItem(
+                                  value: _Action.block,
+                                  child: Text(list[i].blocked ? 'Bỏ chặn' : 'Chặn người dùng'),
                                 ),
+                                if (role.isOwner) ...[
+                                  if (list[i].role != TripRole.editor)
+                                    const PopupMenuItem(
+                                      value: _Action.makeEditor,
+                                      child: Text('Đặt quyền Chỉnh sửa'),
+                                    ),
+                                  if (list[i].role != TripRole.viewer)
+                                    const PopupMenuItem(
+                                      value: _Action.makeViewer,
+                                      child: Text('Đặt quyền Chỉ xem'),
+                                    ),
+                                  const PopupMenuItem(
+                                    value: _Action.transfer,
+                                    child: Text('Chuyển quyền chủ'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: _Action.remove,
+                                    child: Text('Xoá khỏi chuyến đi'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: _Action.ban,
+                                    child: Text('Cấm tham gia lại'),
+                                  ),
+                                ],
                               ],
                             ),
                         ],
@@ -249,7 +306,14 @@ class MembersTab extends ConsumerWidget {
               ),
             ),
           ),
-          if (role.isOwner && online) _ActiveInvites(tripId: _tripId),
+          if (role.isOwner && online) ...[
+            TextButton.icon(
+              onPressed: () => showRestrictions(context, tripId: _tripId),
+              icon: const Icon(Icons.person_off_outlined),
+              label: const Text('Danh sách cấm tham gia'),
+            ),
+            _ActiveInvites(tripId: _tripId),
+          ],
           const SizedBox(height: 18),
           if (online && !role.isOwner)
             OutlinedButton.icon(

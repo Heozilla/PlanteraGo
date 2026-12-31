@@ -7,6 +7,9 @@ class Me {
     required this.avatarUrl,
     required this.hasPassword,
     required this.hasGoogle,
+    this.termsVersion,
+    this.acceptedTermsVersion,
+    this.termsAcceptedAt,
   });
 
   final String id;
@@ -15,6 +18,12 @@ class Me {
   final String? avatarUrl;
   final bool hasPassword;
   final bool hasGoogle;
+  final int? termsVersion;
+  final int? acceptedTermsVersion;
+  final String? termsAcceptedAt;
+
+  bool get hasAcceptedTerms =>
+      termsVersion != null && acceptedTermsVersion == termsVersion && termsAcceptedAt != null;
 
   factory Me.fromJson(Map<String, dynamic> json) => Me(
     id: json['id'] as String,
@@ -23,6 +32,9 @@ class Me {
     avatarUrl: json['avatar_url'] as String?,
     hasPassword: json['has_password'] as bool? ?? false,
     hasGoogle: json['has_google'] as bool? ?? false,
+    termsVersion: json['terms_version'] as int?,
+    acceptedTermsVersion: json['accepted_terms_version'] as int?,
+    termsAcceptedAt: json['terms_accepted_at'] as String?,
   );
 
   Me copyWith({String? displayName, String? avatarUrl, bool? hasPassword}) => Me(
@@ -32,6 +44,9 @@ class Me {
     avatarUrl: avatarUrl ?? this.avatarUrl,
     hasPassword: hasPassword ?? this.hasPassword,
     hasGoogle: hasGoogle,
+    termsVersion: termsVersion,
+    acceptedTermsVersion: acceptedTermsVersion,
+    termsAcceptedAt: termsAcceptedAt,
   );
 
   Map<String, dynamic> toJson() => {
@@ -41,6 +56,9 @@ class Me {
     'avatar_url': avatarUrl,
     'has_password': hasPassword,
     'has_google': hasGoogle,
+    'terms_version': termsVersion,
+    'accepted_terms_version': acceptedTermsVersion,
+    'terms_accepted_at': termsAcceptedAt,
   };
 }
 

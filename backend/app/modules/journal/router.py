@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser, TripAccess, require_trip_role
+from app.core.terms import require_terms
 from app.modules.journal import service
 from app.modules.journal.schemas import JournalCreate, JournalOut, JournalUpdate
 from app.modules.media.storage import Storage
@@ -20,7 +21,7 @@ async def list_journal(access: Viewer, session: DbSession, storage: Storage) -> 
     return await service.list_entries(session, storage, access)
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_terms)])
 async def add_entry(
     body: JournalCreate, access: Editor, user: CurrentUser, session: DbSession, storage: Storage
 ) -> JournalOut:
@@ -28,7 +29,7 @@ async def add_entry(
     return await service.create_entry(session, storage, access, user, body)
 
 
-@router.patch("/{entry_id}")
+@router.patch("/{entry_id}", dependencies=[Depends(require_terms)])
 async def update_entry(
     entry_id: str,
     body: JournalUpdate,

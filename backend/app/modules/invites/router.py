@@ -6,6 +6,7 @@ from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser, TripAccess, require_trip_role
 from app.core.errors import AppError
+from app.core.terms import require_terms
 from app.modules.invites import service
 from app.modules.invites.schemas import (
     Code,
@@ -28,7 +29,7 @@ async def list_invites(access: Editor, session: DbSession) -> list[InviteOut]:
     return await service.list_invites(session, access)
 
 
-@router.post("/trips/{trip_id}/invites", status_code=201)
+@router.post("/trips/{trip_id}/invites", status_code=201, dependencies=[Depends(require_terms)])
 async def create_invite(
     body: InviteCreate, request: Request, access: Editor, user: CurrentUser, session: DbSession
 ) -> InviteOut:
@@ -55,7 +56,7 @@ async def preview(
     return await service.preview_by_token(session, token or "", user)
 
 
-@router.post("/invites/join")
+@router.post("/invites/join", dependencies=[Depends(require_terms)])
 async def join(body: JoinIn, user: CurrentUser, session: DbSession) -> JoinOut:
     await rate_limit.hit(session, f"invite_lookup:user:{user.id}", limit=20, window_seconds=60)
     return await service.join(session, user, code=body.code, token=body.token)

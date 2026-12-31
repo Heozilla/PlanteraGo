@@ -10,11 +10,13 @@ import 'package:planterago/core/router/app_router.dart';
 import 'package:planterago/features/auth/data/auth_repository.dart';
 import 'package:planterago/features/auth/data/google_auth.dart';
 import 'package:planterago/features/auth/data/models.dart';
+import 'package:planterago/features/itinerary/trip_cache.dart';
 import 'package:planterago/features/profile/profile_repository.dart';
 import 'package:planterago/features/provinces/visited_repository.dart';
 import 'package:planterago/main.dart';
 
 import '../../core/fake_adapter.dart';
+import '../../support/fake_photos.dart';
 import '../auth/auth_screens_test.dart' show FakeAuthRepository, FakeGoogleAuth;
 import '../provinces/province_map_test.dart' show FakeVisitedRepository;
 
@@ -76,14 +78,17 @@ class Harness {
   final MemoryTokenStore store;
   final google = FakeGoogleAuth();
   final links = FakeLinks();
+  final photos = FakePhotos();
 
   late final ProviderContainer container = ProviderContainer(
     overrides: [
       tokenStoreProvider.overrideWithValue(store),
+      tripCacheProvider.overrideWithValue(MemoryTripCache()),
       authRepositoryProvider.overrideWithValue(auth),
       googleAuthProvider.overrideWithValue(google),
       profileRepositoryProvider.overrideWithValue(profile),
       linkOpenerProvider.overrideWithValue(links),
+      ...photos.overrides,
       visitedRepositoryProvider.overrideWithValue(FakeVisitedRepository()),
     ],
   );
@@ -111,18 +116,54 @@ class Harness {
 
   Future<void> tapKey(String key) async {
     await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
   }
 
   Future<void> tapText(String text) async {
+    if (find.text(text).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.text(text),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
     await tester.ensureVisible(find.text(text).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text(text).last);
     await tester.pumpAndSettle();
   }
 }
 
 void main() {
+  testWidgets('old account can defer, read policies and delete without accepting', (tester) async {
+    final user = Me.fromJson({...meJson(), 'terms_version': 2});
+    final h = Harness(tester, user);
+    await h.open('/trips/new');
+    expect(h.location, startsWith('/terms'));
+    await h.tapKey('terms.read');
+    expect(h.links.opened.last, Uri.parse('$publicWebUrl/terms'));
+    await h.tapKey('terms.later');
+    expect(h.location, '/me');
+    await h.tapText('Chính sách quyền riêng tư');
+    expect(h.links.opened.last, Uri.parse('$publicWebUrl/privacy'));
+    await h.tapText('Điều khoản sử dụng');
+    expect(h.location, startsWith('/terms'));
+    await h.tapKey('terms.later');
+    await h.tapText('Xoá tài khoản');
+    expect(h.location, '/me/delete');
+    expect(h.auth.calls.where((c) => c.startsWith('terms')), isEmpty);
+  });
+
+  testWidgets('accepted account can re-open the terms without a new prompt', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+    await h.tapText('Điều khoản sử dụng');
+    expect(h.links.opened.last, Uri.parse('$publicWebUrl/terms'));
+    expect(h.location, '/me');
+  });
+
   testWidgets('me screen shows profile and actions', (tester) async {
     final h = Harness(tester, me(name: 'Bình'));
     await h.open();
@@ -132,7 +173,26 @@ void main() {
     expect(find.text('Tỉnh/thành đã đến'), findsOneWidget);
     expect(find.text('Đổi mật khẩu'), findsOneWidget);
     expect(find.text('Đăng xuất'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Xoá tài khoản'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Xoá tài khoản'), findsOneWidget);
+  });
+
+  testWidgets('avatar preview stays local until save', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+    await h.tapKey('me.edit');
+    await h.tapText('Đổi ảnh');
+    await h.tapText('Gỡ ảnh');
+    await h.tapText('Đổi ảnh');
+    expect(h.photos.uploads, isEmpty);
+    expect(h.profile.calls, isEmpty);
+    await h.tapKey('profile.save');
+    expect(h.photos.uploads, ['avatar']);
+    expect(h.profile.calls, ['update null avatar/1.png false']);
   });
 
   testWidgets('edit_profile_saves_name', (tester) async {
@@ -217,9 +277,12 @@ void main() {
       ),
       findsOneWidget,
     );
+    final cache = h.container.read(tripCacheProvider);
+    await cache.write('t1', const CachedTrip(tripJson: {}, itemsJson: [], serverTime: 't'));
     await h.tapKey('delete.confirm');
 
     expect(h.profile.calls, ['delete matkhau123 null']);
+    expect(await cache.read('t1'), isNull);
     expect(await h.store.access(), isNull);
     expect(h.location, startsWith('/login'));
     expect(find.text('Tài khoản của bạn đã được xoá'), findsOneWidget);
@@ -254,6 +317,20 @@ void main() {
     expect(await h.store.access(), isNull);
     expect(h.auth.calls, contains('logout'));
     expect(h.location, startsWith('/login'));
+  });
+
+  testWidgets('deletion guidance opens without starting an account deletion', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+    await h.tapText('Xoá tài khoản');
+    await h.tapText('Xoá dữ liệu nhưng giữ tài khoản');
+    await h.tapText('Xem thời gian lưu giữ dữ liệu');
+    expect(h.links.opened, [
+      Uri.parse('$publicWebUrl/delete-data'),
+      Uri.parse('$publicWebUrl/privacy#luu-giu'),
+    ]);
+    expect(h.profile.calls, isEmpty);
+    expect(await h.store.access(), isNotNull);
   });
 
   testWidgets('privacy_link_opens_public_url', (tester) async {

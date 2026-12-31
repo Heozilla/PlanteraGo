@@ -162,7 +162,14 @@ void main() {
     );
     await editor.openMembers();
 
-    expect(find.byKey(const Key('member.menu.u1')), findsNothing);
+    await editor.harness.tapKey('member.menu.u1');
+    expect(find.text('Đặt quyền Chỉnh sửa'), findsNothing);
+    expect(find.text('Cấm tham gia lại'), findsNothing);
+    expect(find.text('Chặn người dùng'), findsOneWidget);
+    await editor.harness.tapText('Báo cáo thành viên');
+    expect(find.byKey(const Key('report.send')), findsOneWidget);
+    await editor.harness.tapKey('report.back');
+    await tester.pumpAndSettle();
     await editor.harness.tapKey('members.invite');
     expect(find.byKey(const Key('invite.role.editor')), findsNothing);
     expect(find.text('Người được mời sẽ có quyền Chỉ xem'), findsOneWidget);
@@ -205,10 +212,13 @@ void main() {
     await s.openMembers();
 
     expect(find.byKey(const Key('members.invite')), findsNothing);
+    final cache = s.harness.container.read(tripCacheProvider);
+    expect(await cache.read('t1'), isNotNull);
     await s.harness.tapKey('members.leave');
     await s.harness.tapKey('members.confirmLeave');
 
     expect(s.members.calls, ['leave']);
+    expect(await cache.read('t1'), isNull);
     expect(s.harness.location, '/trips');
   });
 

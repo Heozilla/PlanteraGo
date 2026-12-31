@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from app.core import rate_limit
 from app.core.db import DbSession
 from app.core.deps import CurrentUser
+from app.core.terms import require_terms
 from app.modules.auth.google import OptionalVerifier
 from app.modules.media.storage import Storage, media_url
 from app.modules.trips.service import today
 from app.modules.users import service
 from app.modules.users.schemas import (
+    AcceptTermsIn,
     DeleteMeIn,
     Me,
     MeUpdate,
@@ -24,7 +26,15 @@ async def get_me(user: CurrentUser, storage: Storage) -> Me:
     return to_me(user, media_url(storage, user.avatar_key))
 
 
-@router.patch("/me")
+@router.post("/me/terms/accept")
+async def accept_terms(
+    body: AcceptTermsIn, user: CurrentUser, session: DbSession, storage: Storage
+) -> Me:
+    await service.accept_terms(session, user, body.version)
+    return to_me(user, media_url(storage, user.avatar_key))
+
+
+@router.patch("/me", dependencies=[Depends(require_terms)])
 async def update_me(body: MeUpdate, user: CurrentUser, session: DbSession, storage: Storage) -> Me:
     await service.update_me(session, storage, user, body)
     return to_me(user, media_url(storage, user.avatar_key))

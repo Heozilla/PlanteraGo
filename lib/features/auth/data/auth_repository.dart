@@ -23,6 +23,14 @@ class AuthRepository {
     return Me.fromJson(response.data!);
   });
 
+  Future<Me> acceptTerms(int version) => apiCall(() async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/me/terms/accept',
+      data: {'version': version},
+    );
+    return Me.fromJson(response.data!);
+  });
+
   Future<void> logout(String refreshToken) =>
       apiCall(() => _dio.post<void>('/auth/logout', data: {'refresh_token': refreshToken}));
 

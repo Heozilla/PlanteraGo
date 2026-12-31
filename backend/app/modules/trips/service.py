@@ -9,16 +9,16 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.deps import ROLE_RANK, TripAccess
+from app.core.deps import ROLE_RANK, TripAccess, forbidden
 from app.core.errors import AppError
 from app.core.versioning import bump_version
-from app.models import ItineraryItem, Place, Province, Trip, TripMember, User
+from app.models import ItineraryItem, Place, Province, Trip, TripBan, TripMember, User, UserBlock
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
-    delete_quietly,
+    claim_upload,
+    commit_with_media_deletes,
     media_url,
-    require_owned_key,
 )
 from app.modules.places.schemas import to_place
 from app.modules.places.service import upsert_place
@@ -52,9 +52,9 @@ async def _check_province(session: AsyncSession, code: str) -> None:
         raise AppError("province_not_found", "Không tìm thấy tỉnh/thành này", 404)
 
 
-def _check_cover(key: str, user: User) -> None:
+async def _check_cover(session: AsyncSession, key: str, user: User) -> None:
     try:
-        require_owned_key(key, "trip_cover", user.id)
+        await claim_upload(session, key, "trip_cover", user.id)
     except InvalidMediaKey as exc:
         raise AppError(
             "invalid_media_key", "Ảnh không hợp lệ, vui lòng tải ảnh lên lại", 400
@@ -62,25 +62,29 @@ def _check_cover(key: str, user: User) -> None:
 
 
 async def _members(
-    session: AsyncSession, trip_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, list[tuple[TripMember, User]]]:
+    session: AsyncSession, trip_ids: list[uuid.UUID], viewer_id: uuid.UUID
+) -> dict[uuid.UUID, list[tuple[TripMember, User, bool]]]:
     """Members of each trip: owner first, then editors, then viewers, each by join time."""
     rows = await session.execute(
-        select(TripMember, User)
+        select(TripMember, User, UserBlock.blocked_id.is_not(None))
+        .outerjoin(
+            UserBlock,
+            (UserBlock.user_id == viewer_id) & (UserBlock.blocked_id == TripMember.user_id),
+        )
         .join(User, User.id == TripMember.user_id)
         .where(TripMember.trip_id.in_(trip_ids))
         .order_by(TripMember.joined_at, User.id)
     )
-    grouped: dict[uuid.UUID, list[tuple[TripMember, User]]] = defaultdict(list)
-    for member, user in rows:
-        grouped[member.trip_id].append((member, user))
+    grouped: dict[uuid.UUID, list[tuple[TripMember, User, bool]]] = defaultdict(list)
+    for member, user, blocked in rows:
+        grouped[member.trip_id].append((member, user, blocked))
     for members in grouped.values():
         members.sort(key=lambda mu: -ROLE_RANK[mu[0].role])  # stable: keeps join order
     return grouped
 
 
 def _summary_fields(
-    storage: ObjectStorage, trip: Trip, my_role: str, members: list[tuple[TripMember, User]]
+    storage: ObjectStorage, trip: Trip, my_role: str, members: list[tuple[TripMember, User, bool]]
 ) -> dict:
     return {
         "id": trip.id,
@@ -93,15 +97,16 @@ def _summary_fields(
         "member_count": len(members),
         "member_avatars": [
             MemberAvatar(display_name=u.display_name, avatar_url=media_url(storage, u.avatar_key))
-            for _, u in members[:MAX_AVATARS]
+            for _, u, blocked in members[:MAX_AVATARS]
+            if not blocked
         ],
     }
 
 
 async def trip_out(
-    session: AsyncSession, storage: ObjectStorage, trip: Trip, my_role: str
+    session: AsyncSession, storage: ObjectStorage, trip: Trip, my_role: str, viewer_id: uuid.UUID
 ) -> TripOut:
-    members = (await _members(session, [trip.id]))[trip.id]
+    members = (await _members(session, [trip.id], viewer_id))[trip.id]
     destination = (
         await session.get(Place, trip.destination_place_id) if trip.destination_place_id else None
     )
@@ -137,7 +142,7 @@ async def list_trips(
         key=lambda r: (r[0].end_date, r[0].name),
         reverse=True,
     )
-    members = await _members(session, [t.id for t, _ in trips])
+    members = await _members(session, [t.id for t, _ in trips], user.id)
     return [
         TripSummary(**_summary_fields(storage, trip, role, members[trip.id]))
         for trip, role in upcoming + past
@@ -150,7 +155,7 @@ async def create_trip(
     _check_dates(body.start_date, body.end_date)
     await _check_province(session, body.province_code)
     if body.cover_key is not None:
-        _check_cover(body.cover_key, user)
+        await _check_cover(session, body.cover_key, user)
     place = await upsert_place(session, body.destination) if body.destination else None
     trip = Trip(
         owner_id=user.id,
@@ -167,7 +172,7 @@ async def create_trip(
     session.add(TripMember(trip_id=trip.id, user_id=user.id, role="owner"))
     await session.commit()
     await session.refresh(trip)
-    return await trip_out(session, storage, trip, "owner")
+    return await trip_out(session, storage, trip, "owner", user.id)
 
 
 async def update_trip(
@@ -186,7 +191,7 @@ async def update_trip(
             .execution_options(populate_existing=True)
         )
     ).scalar_one()
-    current = await trip_out(session, storage, trip, access.member.role)
+    current = await trip_out(session, storage, trip, access.member.role, access.member.user_id)
     bump_version(trip, body.version, lambda: current)
 
     fields = body.model_fields_set
@@ -204,7 +209,7 @@ async def update_trip(
     old_cover = trip.cover_key
     if "cover_key" in fields and body.cover_key != old_cover:
         if body.cover_key is not None:
-            _check_cover(body.cover_key, user)
+            await _check_cover(session, body.cover_key, user)
         trip.cover_key = body.cover_key
     if "destination" in fields:
         place = await upsert_place(session, body.destination) if body.destination else None
@@ -215,11 +220,10 @@ async def update_trip(
     # Taken while holding the row lock: the changes feed relies on it (see itinerary service).
     trip.updated_at = func.clock_timestamp()  # type: ignore[assignment]
 
-    await session.commit()
+    removed = [old_cover] if old_cover and old_cover != trip.cover_key else []
+    await commit_with_media_deletes(session, storage, covers=removed)
     await session.refresh(trip)
-    if old_cover and old_cover != trip.cover_key:
-        await delete_quietly(storage, old_cover)
-    return await trip_out(session, storage, trip, access.member.role)
+    return await trip_out(session, storage, trip, access.member.role, access.member.user_id)
 
 
 async def _apply_date_shrink(
@@ -263,16 +267,17 @@ async def delete_trip(session: AsyncSession, access: TripAccess) -> None:
 async def list_members(
     session: AsyncSession, storage: ObjectStorage, access: TripAccess
 ) -> list[MemberOut]:
-    members = (await _members(session, [access.trip.id]))[access.trip.id]
+    members = (await _members(session, [access.trip.id], access.member.user_id))[access.trip.id]
     return [
         MemberOut(
             user_id=u.id,
-            display_name=u.display_name,
-            avatar_url=media_url(storage, u.avatar_key),
+            display_name="Đã chặn" if blocked else u.display_name,
+            blocked=blocked,
+            avatar_url=None if blocked else media_url(storage, u.avatar_key),
             role=m.role,
             joined_at=m.joined_at,
         )
-        for m, u in members
+        for m, u, blocked in members
     ]
 
 
@@ -289,6 +294,9 @@ async def _target_member(session: AsyncSession, access: TripAccess, user_id: str
         uid = uuid.UUID(user_id)
     except ValueError:
         uid = None
+    await session.refresh(access.trip, with_for_update=True)
+    if access.trip.deleted_at or access.trip.owner_id != access.member.user_id:
+        raise forbidden()
     if uid == access.member.user_id:
         raise _owner_immutable()
     member = (
@@ -328,15 +336,20 @@ async def change_role(
     return _member_out(storage, member, user)
 
 
-async def remove_member(session: AsyncSession, access: TripAccess, user_id: str) -> None:
+async def remove_member(
+    session: AsyncSession, access: TripAccess, user_id: str, *, ban: bool = False
+) -> None:
     member = await _target_member(session, access, user_id)
+    if ban:
+        session.add(TripBan(trip_id=access.trip.id, user_id=member.user_id))
     await session.delete(member)
     access.trip.members_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
 
 
 async def leave(session: AsyncSession, access: TripAccess) -> None:
-    if access.member.role == "owner":
+    await session.refresh(access.trip, with_for_update=True)
+    if access.trip.owner_id == access.member.user_id:
         raise AppError(
             "owner_must_transfer",
             "Bạn là chủ chuyến đi, hãy chuyển quyền chủ cho người khác trước khi rời",

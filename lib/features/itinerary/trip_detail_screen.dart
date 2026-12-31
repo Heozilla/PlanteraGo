@@ -19,6 +19,7 @@ import '../expenses/expenses_tab.dart';
 import '../map/trip_map_tab.dart';
 import '../members/members_tab.dart';
 import '../packing/packing_tab.dart';
+import '../safety/report_screen.dart';
 import 'changes_poller.dart';
 import 'day_timeline.dart';
 import 'item_form_sheet.dart';
@@ -195,6 +196,17 @@ class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
           ],
         ),
         actions: [
+          if (!detail.offline)
+            IconButton(
+              key: const Key('trip.report'),
+              tooltip: 'Báo cáo chuyến đi',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => ReportScreen(
+                tripId: trip.id,
+                detail: detail,
+                title: 'Báo cáo chuyến đi',
+              ).open(context),
+            ),
           IconButton(
             key: const Key('trip.exportPdf'),
             tooltip: 'Xuất PDF',

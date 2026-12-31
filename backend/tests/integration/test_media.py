@@ -51,7 +51,7 @@ async def test_upload_url_for_avatar(
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert re.fullmatch(f"avatars/{user.id}/{UUID_RE}\\.jpg", body["key"])
+    assert re.fullmatch(f"avatars/{user.id}/u_{UUID_RE}\\.jpg", body["key"])
     assert body["public_url"] == f"https://media.planterago.test/{body['key']}"
     assert body["upload_url"]
     assert storage.presigned == [(body["key"], "image/jpeg", 350_000, 600)]
@@ -68,7 +68,7 @@ async def test_upload_url_for_trip_cover(
     )
 
     assert response.status_code == 200
-    assert re.fullmatch(f"covers/{user.id}/{UUID_RE}\\.{ext}", response.json()["key"])
+    assert re.fullmatch(f"covers/{user.id}/u_{UUID_RE}\\.{ext}", response.json()["key"])
 
 
 async def test_upload_url_validates(client: httpx.AsyncClient, auth: dict) -> None:

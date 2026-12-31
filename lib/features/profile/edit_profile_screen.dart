@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
@@ -13,8 +14,7 @@ import '../../core/widgets/user_avatar.dart';
 import '../auth/auth_controller.dart';
 import 'profile_repository.dart';
 
-/// Display name and profile photo. The photo uploads as soon as it is picked; the change is
-/// saved with the "Lưu" button.
+/// Preview the selected photo locally until the user saves their profile.
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -28,7 +28,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     text: ref.read(authControllerProvider).value?.displayName ?? '',
   );
   String? _newAvatarKey;
-  String? _newAvatarPath;
+  XFile? _newAvatar;
   bool _removeAvatar = false;
   bool _busy = false;
   String? _error;
@@ -40,24 +40,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _pickAvatar() async {
-    final file = await pickPhoto();
+    final file = await ref.read(galleryPickerProvider)();
     if (file == null || !mounted) return;
     setState(() {
-      _busy = true;
+      _newAvatar = file;
+      _newAvatarKey = null;
+      _removeAvatar = false;
       _error = null;
     });
-    try {
-      final key = await ref.read(imageUploaderProvider).upload(file, purpose: 'avatar');
-      setState(() {
-        _newAvatarKey = key;
-        _newAvatarPath = file.path;
-        _removeAvatar = false;
-      });
-    } on ApiError catch (e) {
-      setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _save() async {
@@ -65,7 +55,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (me == null || _busy || !_form.currentState!.validate()) return;
     final name = _name.text.trim();
     final nameChanged = name != me.displayName;
-    if (!nameChanged && _newAvatarKey == null && !_removeAvatar) {
+    if (!nameChanged && _newAvatar == null && !_removeAvatar) {
       context.go('/me');
       return;
     }
@@ -74,6 +64,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       _error = null;
     });
     try {
+      if (_newAvatar != null) {
+        _newAvatarKey ??= await ref
+            .read(imageUploaderProvider)
+            .upload(_newAvatar!, purpose: 'avatar');
+        if (!mounted) return;
+      }
       final updated = await ref
           .read(profileRepositoryProvider)
           .updateProfile(
@@ -81,6 +77,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             avatarKey: _newAvatarKey,
             removeAvatar: _removeAvatar,
           );
+      if (!mounted) return;
       await ref.read(authControllerProvider.notifier).setMe(updated);
       if (mounted) context.go('/me');
     } on ApiError catch (e) {
@@ -94,7 +91,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   Widget build(BuildContext context) {
     final me = ref.watch(authControllerProvider).value;
     if (me == null) return const Scaffold(body: SizedBox.shrink());
-    final hasPhoto = !_removeAvatar && (_newAvatarKey != null || me.avatarUrl != null);
+    final hasPhoto = !_removeAvatar && (_newAvatar != null || me.avatarUrl != null);
     return Scaffold(
       appBar: AppBar(title: const Text('Sửa hồ sơ')),
       body: SingleChildScrollView(
@@ -105,21 +102,21 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
-                child: _newAvatarPath != null
-                    ? CircleAvatar(radius: 48, backgroundImage: FileImage(File(_newAvatarPath!)))
+                child: _newAvatar != null
+                    ? CircleAvatar(radius: 48, backgroundImage: FileImage(File(_newAvatar!.path)))
                     : UserAvatar(
                         name: _name.text,
                         url: _removeAvatar ? null : me.avatarUrl,
                         radius: 48,
                       ),
               ),
-              if (_newAvatarPath != null)
+              if (_newAvatar != null && _newAvatarKey == null)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
-                  child: Text('Ảnh mới đã tải lên, bấm Lưu để dùng', textAlign: TextAlign.center),
+                  child: Text('Ảnh sẽ được tải lên khi bạn bấm Lưu', textAlign: TextAlign.center),
                 ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
                 children: [
                   TextButton.icon(
                     onPressed: _busy ? null : _pickAvatar,
@@ -133,7 +130,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           : () => setState(() {
                               _removeAvatar = true;
                               _newAvatarKey = null;
-                              _newAvatarPath = null;
+                              _newAvatar = null;
                             }),
                       icon: const Icon(Icons.delete_outline),
                       label: const Text('Gỡ ảnh'),
