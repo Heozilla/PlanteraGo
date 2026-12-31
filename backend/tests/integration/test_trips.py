@@ -237,7 +237,15 @@ async def test_members_list(client: httpx.AsyncClient, owner: User, session: Asy
         ("Chủ", "owner"),
         ("Biên", "editor"),
     ]
-    assert set(members[0]) == {"user_id", "display_name", "avatar_url", "role", "joined_at"}
+    assert set(members[0]) == {
+        "user_id",
+        "display_name",
+        "avatar_url",
+        "role",
+        "joined_at",
+        "blocked",
+    }
+    assert members[0]["blocked"] is False
 
 
 async def test_unknown_trip_404(client: httpx.AsyncClient, owner: User) -> None:

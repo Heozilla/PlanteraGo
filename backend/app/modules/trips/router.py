@@ -41,7 +41,9 @@ async def create_trip(
 
 @router.get("/{trip_id}")
 async def get_trip(access: Viewer, session: DbSession, storage: Storage) -> TripOut:
-    return await service.trip_out(session, storage, access.trip, access.member.role)
+    return await service.trip_out(
+        session, storage, access.trip, access.member.role, access.member.user_id
+    )
 
 
 @router.patch("/{trip_id}", dependencies=[Depends(require_terms)])

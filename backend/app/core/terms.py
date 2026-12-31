@@ -6,6 +6,12 @@ TERMS_VERSION = 1
 
 
 def require_terms(user: CurrentUser) -> None:
+    if user.posting_restricted:
+        raise AppError(
+            "posting_restricted",
+            "Tài khoản đang bị hạn chế chia sẻ. Xem Điều khoản sử dụng để đề nghị xem xét lại.",
+            403,
+        )
     if user.accepted_terms_version != TERMS_VERSION or user.terms_accepted_at is None:
         raise AppError(
             "terms_required",

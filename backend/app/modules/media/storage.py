@@ -13,8 +13,12 @@ from typing import Annotated, Literal, Protocol
 import boto3
 from botocore.config import Config
 from fastapi import Depends, Request
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.models import JournalEntry, PendingMediaDelete, Trip, User
 
 logger = logging.getLogger(__name__)
 
@@ -155,9 +159,26 @@ def media_url(storage: ObjectStorage, key: str | None) -> str | None:
     return storage.public_url(key) if key else None
 
 
-async def delete_quietly(storage: ObjectStorage, key: str) -> None:
+async def retry_delete(session: AsyncSession, storage: ObjectStorage, key: str) -> None:
+    # A cover can be reused after transfer. Never remove a file still referenced.
+    used = await session.scalar(
+        select(
+            select(Trip).where(Trip.cover_key == key).exists()
+            | select(User).where(User.avatar_key == key).exists()
+            | select(JournalEntry).where(JournalEntry.photo_keys.contains([key])).exists()
+        )
+    )
+    if not used:
+        await storage.delete(key)
+    await session.execute(delete(PendingMediaDelete).where(PendingMediaDelete.key == key))
+    await session.commit()
+
+
+async def delete_quietly(session: AsyncSession, storage: ObjectStorage, key: str) -> None:
     """Best-effort cleanup of a file nobody references any more."""
     try:
         await storage.delete(key)
     except Exception:
-        logger.exception("deleting media %s failed", key)
+        logger.warning("Media removal failed, queued for retry")
+        await session.execute(insert(PendingMediaDelete).values(key=key).on_conflict_do_nothing())
+        await session.commit()

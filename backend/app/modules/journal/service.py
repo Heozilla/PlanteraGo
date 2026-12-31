@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import TripAccess
 from app.core.errors import AppError
-from app.models import ItineraryItem, JournalEntry, Trip, User
+from app.models import ItineraryItem, JournalEntry, Trip, User, UserBlock
 from app.modules.itinerary.service import lock_trip_for_write
 from app.modules.journal.schemas import JournalCreate, JournalOut, JournalUpdate
 from app.modules.media.storage import (
@@ -112,7 +112,15 @@ async def list_entries(
     rows = await session.execute(
         select(JournalEntry, User.display_name)
         .outerjoin(User, User.id == JournalEntry.author_id)
-        .where(JournalEntry.trip_id == access.trip.id)
+        .where(
+            JournalEntry.trip_id == access.trip.id,
+            ~select(UserBlock)
+            .where(
+                UserBlock.user_id == access.member.user_id,
+                UserBlock.blocked_id == JournalEntry.author_id,
+            )
+            .exists(),
+        )
         .order_by(
             JournalEntry.day, JournalEntry.memory_time, JournalEntry.created_at, JournalEntry.id
         )
@@ -198,7 +206,7 @@ async def update_entry(
     await session.commit()
     await session.refresh(entry)
     for key in removed:
-        await delete_quietly(storage, key)
+        await delete_quietly(session, storage, key)
     return _out(storage, entry, user.display_name, access)
 
 
@@ -214,7 +222,7 @@ async def delete_entry(
     trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
     await session.commit()
     for key in photos:
-        await delete_quietly(storage, key)
+        await delete_quietly(session, storage, key)
 
 
 async def discard_unused_photos(
@@ -237,4 +245,4 @@ async def discard_unused_photos(
     used = {k for keys_ in used_rows for k in keys_}
     for key in mine:
         if key not in used:
-            await delete_quietly(storage, key)
+            await delete_quietly(session, storage, key)

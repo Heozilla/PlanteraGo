@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     Time,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -32,6 +33,7 @@ class User(TimestampMixin, Base):
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)
     display_name: Mapped[str] = mapped_column(String(60), nullable=False)
     avatar_key: Mapped[str | None] = mapped_column(String(255))
+    posting_restricted: Mapped[bool] = mapped_column(server_default="false")
     accepted_terms_version: Mapped[int | None] = mapped_column(Integer)
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -366,3 +368,65 @@ class JournalEntry(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class ContentReport(TimestampMixin, Base):
+    __tablename__ = "content_reports"
+    __table_args__ = (
+        Index(
+            "uq_open_report",
+            "reporter_id",
+            "trip_id",
+            "kind",
+            "target_id",
+            "revision",
+            "reason",
+            unique=True,
+            postgresql_where=text("status IN ('pending','reviewing')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    reporter_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    subject_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    trip_id: Mapped[uuid.UUID]
+    kind: Mapped[str] = mapped_column(String(16))
+    target_id: Mapped[uuid.UUID]
+    photo_index: Mapped[int | None]
+    revision: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(24))
+    details: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    decision: Mapped[str | None] = mapped_column(String(500))
+
+
+class UserBlock(Base):
+    __tablename__ = "user_blocks"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    blocked_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class TripBan(Base):
+    __tablename__ = "trip_bans"
+
+    trip_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trips.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class PendingMediaDelete(Base):
+    __tablename__ = "pending_media_deletes"
+
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)

@@ -211,7 +211,7 @@ async def changes(
     deleted = set(deleted_ids)
     result = ChangesOut(
         server_time=server_time,
-        trip=await trip_out(session, storage, trip, access.member.role)
+        trip=await trip_out(session, storage, trip, access.member.role, access.member.user_id)
         if trip.updated_at > since
         else None,
         items=[i for i in changed if i.id not in deleted],

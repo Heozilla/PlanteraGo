@@ -69,7 +69,7 @@ async def update_me(
         user.avatar_key = body.avatar_key
     await session.commit()
     if old_avatar and old_avatar != user.avatar_key:
-        await delete_quietly(storage, old_avatar)
+        await delete_quietly(session, storage, old_avatar)
 
 
 async def list_provinces(session: AsyncSession) -> list[Province]:
@@ -259,4 +259,4 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
     await session.delete(user)
     await session.commit()
     for key in files:
-        await delete_quietly(storage, key)
+        await delete_quietly(session, storage, key)

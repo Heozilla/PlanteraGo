@@ -11,7 +11,7 @@ from app.core.config import Settings
 from app.core.deps import ROLE_RANK, TripAccess, forbidden
 from app.core.errors import AppError
 from app.core.security import hash_token
-from app.models import Trip, TripInvite, TripMember, User
+from app.models import Trip, TripBan, TripInvite, TripMember, User, UserBlock
 from app.modules.invites.schemas import InviteCreate, InviteOut, InvitePreview, JoinOut
 
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I
@@ -103,7 +103,7 @@ async def revoke_invite(session: AsyncSession, access: TripAccess, invite_id: st
         await session.commit()
 
 
-async def _find_valid(
+async def find_valid(
     session: AsyncSession, *, code: str | None, token: str | None
 ) -> tuple[TripInvite, Trip]:
     if code is not None:
@@ -125,9 +125,25 @@ async def _find_valid(
     return invite, trip
 
 
+async def check_invitation(
+    session: AsyncSession, invite: TripInvite, trip: Trip, user: User
+) -> None:
+    if await session.get(TripBan, (trip.id, user.id)):
+        raise invite_invalid()
+    if await session.scalar(
+        select(UserBlock.blocked_id).where(
+            UserBlock.user_id == user.id,
+            UserBlock.blocked_id.in_([trip.owner_id, invite.created_by]),
+        )
+    ):
+        raise invite_invalid()
+
+
 async def _preview(
     session: AsyncSession, invite: TripInvite, trip: Trip, user: User | None
 ) -> InvitePreview:
+    if user:
+        await check_invitation(session, invite, trip, user)
     owner = await session.get(User, trip.owner_id)
     member_count = await session.scalar(
         select(func.count()).select_from(TripMember).where(TripMember.trip_id == trip.id)
@@ -146,14 +162,14 @@ async def _preview(
 
 
 async def preview_by_code(session: AsyncSession, code: str, user: User | None) -> InvitePreview:
-    invite, trip = await _find_valid(session, code=code, token=None)
+    invite, trip = await find_valid(session, code=code, token=None)
     return await _preview(session, invite, trip, user)
 
 
 async def join_page_data(session: AsyncSession, token: str) -> tuple[InvitePreview, str] | None:
     """For the public /j/<token> page: the preview and the room code, or None if not valid."""
     try:
-        invite, trip = await _find_valid(session, code=None, token=token)
+        invite, trip = await find_valid(session, code=None, token=token)
     except AppError:
         return None
     return await _preview(session, invite, trip, None), invite.room_code
@@ -161,16 +177,20 @@ async def join_page_data(session: AsyncSession, token: str) -> tuple[InvitePrevi
 
 async def preview_by_token(session: AsyncSession, token: str, user: User | None) -> InvitePreview:
     """Also used without a user by the public /j/<token> web page (Task 12)."""
-    invite, trip = await _find_valid(session, code=None, token=token)
+    invite, trip = await find_valid(session, code=None, token=token)
     return await _preview(session, invite, trip, user)
 
 
 async def join(
     session: AsyncSession, user: User, *, code: str | None, token: str | None
 ) -> JoinOut:
-    invite, trip = await _find_valid(session, code=code, token=token)
+    invite, trip = await find_valid(session, code=code, token=token)
     # Serialize joins per trip so the member limit holds under concurrent joins.
-    await session.execute(select(Trip.id).where(Trip.id == trip.id).with_for_update())
+    await session.refresh(trip, with_for_update=True)
+    await session.refresh(invite, with_for_update=True)
+    if trip.deleted_at or invite.revoked_at or invite.expires_at <= datetime.now(UTC):
+        raise invite_invalid()
+    await check_invitation(session, invite, trip, user)
     member = await session.get(TripMember, (trip.id, user.id), with_for_update=True)
     if member is not None:
         # An invite never lowers a role; a higher one upgrades.
