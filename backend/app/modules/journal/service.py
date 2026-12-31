@@ -16,8 +16,8 @@ from app.modules.journal.schemas import JournalCreate, JournalOut, JournalUpdate
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
+    claim_upload,
     commit_with_media_deletes,
-    require_owned_key,
 )
 
 MAX_ENTRIES = 500
@@ -88,9 +88,9 @@ async def _check_photos(
 ) -> list[str]:
     unique = list(dict.fromkeys(keys))
     new = [k for k in unique if k not in already]
-    for key in new:
+    for key in sorted(new):
         try:
-            require_owned_key(key, "journal", user.id)
+            await claim_upload(session, key, "journal", user.id)
         except InvalidMediaKey:
             raise _validation("Ảnh không hợp lệ") from None
     if new:
@@ -227,9 +227,9 @@ async def discard_unused_photos(
     """Deletes photos the user uploaded for a journal post they then abandoned. Keys that are not
     the user's own journal uploads, or that an entry uses, are left alone."""
     mine = []
-    for key in dict.fromkeys(keys):
+    for key in sorted(set(keys)):
         try:
-            require_owned_key(key, "journal", user.id)
+            await claim_upload(session, key, "journal", user.id)
         except InvalidMediaKey:
             continue
         mine.append(key)

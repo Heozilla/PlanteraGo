@@ -18,6 +18,7 @@ from app.models import (
     JournalEntry,
     PackingItem,
     PendingMediaDelete,
+    PendingMediaUpload,
     Trip,
     TripInvite,
     TripMember,
@@ -162,6 +163,23 @@ async def clean(session: AsyncSession, storage: ObjectStorage) -> None:
             ContentReport.status.in_(("resolved", "dismissed")),
             ContentReport.updated_at < datetime.now(UTC) - timedelta(days=30),
         )
+    )
+    # Atomically hand expired uploads to the existing durable delete queue.
+    due = (
+        select(PendingMediaUpload.key)
+        .where(PendingMediaUpload.check_after <= func.now())
+        .with_for_update(skip_locked=True)
+    )
+    expired = (
+        delete(PendingMediaUpload)
+        .where(PendingMediaUpload.key.in_(due))
+        .returning(PendingMediaUpload.key)
+        .cte("expired")
+    )
+    await session.execute(
+        insert(PendingMediaDelete)
+        .from_select(["key"], select(expired.c.key))
+        .on_conflict_do_nothing()
     )
     await session.commit()
     keys = list(await session.scalars(select(PendingMediaDelete.key)))

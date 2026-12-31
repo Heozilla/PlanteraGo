@@ -1,7 +1,7 @@
 """Image storage behind a small port: Cloudflare R2 (S3 API) or an in-memory fake.
 
-The app uploads straight to storage with a presigned PUT URL; the backend only signs URLs,
-checks that a key belongs to the caller, and deletes files it no longer references.
+The app uploads directly with a presigned PUT URL. The backend tracks the key until it is
+attached to a record or queued for cleanup.
 """
 
 import asyncio
@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.models import JournalEntry, PendingMediaDelete, Trip, User
+from app.models import JournalEntry, PendingMediaDelete, PendingMediaUpload, Trip, User
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +29,7 @@ PREFIXES: dict[str, str] = {"avatar": "avatars", "trip_cover": "covers", "journa
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_UPLOAD_BYTES = 2_000_000
 UPLOAD_URL_SECONDS = 600
+UPLOAD_PREFIX = "u_"
 
 _FILE_NAME = re.compile(r"[A-Za-z0-9_-]+\.(jpg|png|webp)")
 
@@ -48,7 +49,7 @@ class ObjectStorage(Protocol):
 
 
 def new_key(purpose: Purpose, user_id: uuid.UUID, content_type: str) -> str:
-    return f"{PREFIXES[purpose]}/{user_id}/{uuid.uuid4()}.{EXTENSIONS[content_type]}"
+    return f"{PREFIXES[purpose]}/{user_id}/{UPLOAD_PREFIX}{uuid.uuid4()}.{EXTENSIONS[content_type]}"
 
 
 def require_owned_key(key: str, purpose: Purpose, user_id: uuid.UUID) -> None:
@@ -160,16 +161,39 @@ def media_url(storage: ObjectStorage, key: str | None) -> str | None:
     return storage.public_url(key) if key else None
 
 
-async def retry_delete(session: AsyncSession, storage: ObjectStorage, key: str) -> None:
-    # A cover can be reused after transfer. Never remove a file still referenced.
-    used = await session.scalar(
-        select(
-            select(Trip).where(Trip.cover_key == key).exists()
-            | select(User).where(User.avatar_key == key).exists()
-            | select(JournalEntry).where(JournalEntry.photo_keys.contains([key])).exists()
+async def claim_upload(
+    session: AsyncSession, key: str, purpose: Purpose, user_id: uuid.UUID
+) -> None:
+    """Claim in the same transaction as the new reference. A rollback allows retry."""
+    require_owned_key(key, purpose, user_id)
+    # Older clients may still hold UUID-only keys issued before migration 0017.
+    if not key.rsplit("/", 1)[-1].startswith(UPLOAD_PREFIX):
+        return
+    claimed = await session.scalar(
+        delete(PendingMediaUpload)
+        .where(PendingMediaUpload.key == key)
+        .returning(PendingMediaUpload.key)
+    )
+    # Cleanup and attachment compete for the same row. Once cleanup wins, reject a
+    # stale save. An already attached cover can still be shared by multiple trips.
+    if not claimed and not await is_referenced(session, key):
+        raise InvalidMediaKey(key)
+
+
+async def is_referenced(session: AsyncSession, key: str) -> bool:
+    return bool(
+        await session.scalar(
+            select(
+                select(Trip).where(Trip.cover_key == key).exists()
+                | select(User).where(User.avatar_key == key).exists()
+                | select(JournalEntry).where(JournalEntry.photo_keys.contains([key])).exists()
+            )
         )
     )
-    if not used:
+
+
+async def retry_delete(session: AsyncSession, storage: ObjectStorage, key: str) -> None:
+    if not await is_referenced(session, key):
         await storage.delete(key)
     await session.execute(delete(PendingMediaDelete).where(PendingMediaDelete.key == key))
     await session.commit()

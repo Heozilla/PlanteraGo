@@ -426,6 +426,15 @@ class TripBan(Base):
     )
 
 
+class PendingMediaUpload(Base):
+    """No user FK: abandoned uploads must survive account deletion."""
+
+    __tablename__ = "pending_media_uploads"
+
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    check_after: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PendingMediaDelete(Base):
     __tablename__ = "pending_media_deletes"
 

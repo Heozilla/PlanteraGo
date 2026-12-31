@@ -3,10 +3,16 @@
 ## Trước khi mở kênh công khai
 
 - Chỉ định người trực, người thay thế và người xử lý đề nghị xem xét lại. Kiểm tra hàng đợi và hộp thư ghi ở [điều khoản](../web/terms.html) hằng ngày. Ưu tiên nguy cơ đối với trẻ em, đe doạ và lộ thông tin riêng tư. Thống nhất cách chuyển sự việc khẩn cấp cho người có trách nhiệm.
-- Kiểm tra migration `0016` trên môi trường thử nghiệm. Workflow `migrate.yml` chạy trên `main` khi đường dẫn migration thay đổi. Kiểm tra kết quả trước khi cho ứng dụng dùng API mới. Lên lịch cập nhật cho người dùng 1.0.10 vì bản cũ không có bước đồng ý điều khoản.
+- Kiểm tra migration `0017` trên môi trường thử nghiệm. Workflow `migrate.yml` chạy trên `main` khi đường dẫn migration thay đổi. Kiểm tra kết quả trước khi cho ứng dụng dùng API mới. Lên lịch cập nhật cho người dùng 1.0.10 vì bản cũ không có bước đồng ý điều khoản.
 - Công cụ chỉ chạy từ thư mục `backend` trên máy quản trị có cấu hình riêng. Không có API quản trị công khai. Chỉ cấp quyền truy cập cơ sở dữ liệu và kho tệp cho người được uỷ quyền. Giữ bí mật ngoài Git và ngoài lịch sử lệnh. Xác minh đúng môi trường, cơ sở dữ liệu và kho ảnh trước khi chạy. Khi xử lý kho thật phải dùng `APP_ENV=prod` và `STORAGE_PROVIDER=r2`.
-- Chạy `cleanup` hằng ngày bằng lịch vận hành riêng và theo dõi mã thoát. Lệnh này thử xoá lại ảnh và dọn báo cáo đã đóng quá 30 ngày. Repo chưa kích hoạt lịch trên máy chủ của bạn.
+- Chạy `cleanup` hằng ngày bằng lịch vận hành riêng và theo dõi mã thoát. Lệnh này dọn ảnh bỏ dở, thử xoá lại ảnh và dọn báo cáo đã đóng quá 30 ngày. Repo chưa kích hoạt lịch trên máy chủ của bạn.
 - Kiểm tra hộp thư ghi trên [trang xoá từng loại dữ liệu](../web/delete-data.html). Xác minh người yêu cầu và phạm vi dữ liệu trước khi xử lý. Nếu họ muốn giữ tài khoản, chỉ xử lý các mục được yêu cầu. Không yêu cầu mật khẩu hoặc mã đăng nhập qua email.
+
+## Ảnh tải lên nhưng chưa lưu
+
+Khi cấp URL tải ảnh, API ghi khoá vào `pending_media_uploads`. URL cho phép tải trong 10 phút. Người dùng có 24 giờ kể từ lúc cấp URL để lưu hoặc thử lại. Khi lưu thành công, API bỏ khoá chờ trong cùng giao dịch. Xoá tài khoản vẫn giữ các công việc dọn ảnh chưa gắn với bản ghi.
+
+Lần chạy `cleanup` đầu tiên sau hạn trên chuyển ảnh bỏ dở sang `pending_media_deletes` và kiểm tra lại các tham chiếu trước khi xoá. Ảnh đang được lưu sẽ được bỏ qua trong lượt đó. Nếu kho ảnh lỗi, chạy lại lệnh sau khi khôi phục kết nối. Cơ chế này chỉ theo dõi URL được cấp từ khi triển khai API mới. Không hạ migration `0017` khi còn ảnh chờ vì thao tác đó xoá bảng theo dõi.
 
 ## Xử lý từng trường hợp
 

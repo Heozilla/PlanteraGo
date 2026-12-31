@@ -110,7 +110,7 @@ Tài khoản nhà phát triển cá nhân tạo sau tháng 11/2023 phải chạy
 
 ## 7. Danh sách kiểm tra trước mỗi lần tải bản lên
 
-Với 1.0.11 (mã 12), kiểm tra trang `/terms` và `/privacy`, chạy migration đến `0016` rồi triển khai API
+Với 1.0.11 (mã 12), kiểm tra trang `/terms` và `/privacy`, chạy migration đến `0017` rồi triển khai API
 và kiểm tra `GET /api/v1/me` cùng [quy trình báo cáo](kiem-duyet.md) với tài khoản thử. Tài khoản cũ chưa có xác nhận. Bản 1.0.10
 không có màn hình đồng ý nên người dùng chưa xác nhận sẽ cần cập nhật ứng dụng để chia sẻ nội dung.
 Khi thay đổi quy tắc, tăng phiên bản trong `web/terms.html` và `backend/app/core/terms.py` cùng đợt.
@@ -123,6 +123,7 @@ Khi thay đổi quy tắc, tăng phiên bản trong `web/terms.html` và `backen
 - [ ] Thử trên máy thật: đăng nhập email và Google, tạo chuyến đi, mời bằng mã và link, bản đồ và tuyến đường, xoá tài khoản.
 - [ ] Trang `/terms`, `/privacy`, `/delete-account`, `/delete-data`, `/.well-known/assetlinks.json` truy cập được.
 - [ ] Mở hướng dẫn xoá từng mục và mục lưu giữ dữ liệu từ ứng dụng và trang xoá tài khoản. Kiểm tra cả hai liên kết khi chưa đăng nhập trên trình duyệt. Mở hướng dẫn không được làm mất phiên đăng nhập trong ứng dụng.
+- [ ] Xác nhận lịch chạy `cleanup` hằng ngày. Trên kho thử, bỏ dở tải ảnh sau PUT, kiểm tra tệp được dọn sau 24 giờ và lần chạy kế tiếp. Thử lưu lại thành công và kiểm tra ảnh vẫn mở được.
 - [ ] Dùng tài khoản và kho R2 thử nghiệm để kiểm tra xoá ảnh đại diện, ảnh nhật ký và tài khoản. Xác nhận tệp đã biến mất khỏi kho, ảnh bìa của chuyến được chuyển chủ vẫn mở được và không còn yêu cầu xoá bị kẹt sau khi chạy `cleanup`.
 - [ ] Đối chiếu phiên bản ở đầu `/terms` với phiên bản máy chủ ghi nhận khi người dùng đồng ý. Kiểm tra cả tài khoản cũ, đăng ký email và đăng nhập Google trước khi tạo nội dung hoặc tải ảnh.
 - [ ] Thử báo cáo nội dung và thành viên ngay trong ứng dụng, kiểm tra nơi tiếp nhận và xử lý. Xác nhận có người theo dõi hộp thư liên hệ trên `/terms`.

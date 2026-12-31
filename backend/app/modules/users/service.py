@@ -24,8 +24,8 @@ from app.modules.auth.google import GoogleVerifier, InvalidGoogleToken
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
+    claim_upload,
     commit_with_media_deletes,
-    require_owned_key,
 )
 from app.modules.users.schemas import DeleteMeIn, MeUpdate
 
@@ -63,7 +63,7 @@ async def update_me(
     if "avatar_key" in fields:
         if body.avatar_key is not None:
             try:
-                require_owned_key(body.avatar_key, "avatar", user.id)
+                await claim_upload(session, body.avatar_key, "avatar", user.id)
             except InvalidMediaKey as exc:
                 raise invalid_media_key() from exc
         user.avatar_key = body.avatar_key

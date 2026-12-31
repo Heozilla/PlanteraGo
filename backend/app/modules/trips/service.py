@@ -16,9 +16,9 @@ from app.models import ItineraryItem, Place, Province, Trip, TripBan, TripMember
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
+    claim_upload,
     commit_with_media_deletes,
     media_url,
-    require_owned_key,
 )
 from app.modules.places.schemas import to_place
 from app.modules.places.service import upsert_place
@@ -52,9 +52,9 @@ async def _check_province(session: AsyncSession, code: str) -> None:
         raise AppError("province_not_found", "Không tìm thấy tỉnh/thành này", 404)
 
 
-def _check_cover(key: str, user: User) -> None:
+async def _check_cover(session: AsyncSession, key: str, user: User) -> None:
     try:
-        require_owned_key(key, "trip_cover", user.id)
+        await claim_upload(session, key, "trip_cover", user.id)
     except InvalidMediaKey as exc:
         raise AppError(
             "invalid_media_key", "Ảnh không hợp lệ, vui lòng tải ảnh lên lại", 400
@@ -155,7 +155,7 @@ async def create_trip(
     _check_dates(body.start_date, body.end_date)
     await _check_province(session, body.province_code)
     if body.cover_key is not None:
-        _check_cover(body.cover_key, user)
+        await _check_cover(session, body.cover_key, user)
     place = await upsert_place(session, body.destination) if body.destination else None
     trip = Trip(
         owner_id=user.id,
@@ -209,7 +209,7 @@ async def update_trip(
     old_cover = trip.cover_key
     if "cover_key" in fields and body.cover_key != old_cover:
         if body.cover_key is not None:
-            _check_cover(body.cover_key, user)
+            await _check_cover(session, body.cover_key, user)
         trip.cover_key = body.cover_key
     if "destination" in fields:
         place = await upsert_place(session, body.destination) if body.destination else None
