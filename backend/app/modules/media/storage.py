@@ -8,6 +8,7 @@ import asyncio
 import logging
 import re
 import uuid
+from collections.abc import Iterable
 from typing import Annotated, Literal, Protocol
 
 import boto3
@@ -174,11 +175,47 @@ async def retry_delete(session: AsyncSession, storage: ObjectStorage, key: str) 
     await session.commit()
 
 
-async def delete_quietly(session: AsyncSession, storage: ObjectStorage, key: str) -> None:
-    """Best-effort cleanup of a file nobody references any more."""
-    try:
-        await storage.delete(key)
-    except Exception:
-        logger.warning("Media removal failed, queued for retry")
-        await session.execute(insert(PendingMediaDelete).values(key=key).on_conflict_do_nothing())
+async def commit_with_media_deletes(
+    session: AsyncSession,
+    storage: ObjectStorage,
+    unused_keys: Iterable[str] = (),
+    *,
+    covers: Iterable[str] = (),
+) -> None:
+    """Queue deletion candidates with the data change before touching object storage.
+
+    A cancelled request or a stopped worker must leave the entire outstanding batch
+    recoverable by cleanup. Deleting an already absent R2 object is idempotent.
+    """
+    covers = set(covers)
+    keys = sorted(set(unused_keys) | covers)
+    if keys:
+        await session.execute(
+            insert(PendingMediaDelete).on_conflict_do_nothing(), [{"key": k} for k in keys]
+        )
+    await session.commit()
+
+    # Concurrent edits of two trips can each see the other's old cover before commit.
+    # Check after commit, and release the connection before waiting on storage.
+    if covers:
+        retained = set(
+            await session.scalars(select(Trip.cover_key).where(Trip.cover_key.in_(covers)))
+        )
+        if retained:
+            await session.execute(
+                delete(PendingMediaDelete).where(PendingMediaDelete.key.in_(retained))
+            )
+            keys = [key for key in keys if key not in retained]
+        await session.commit()
+
+    removed = []
+    for key in keys:
+        try:
+            await storage.delete(key)
+        except Exception:
+            logger.warning("Media removal failed, queued for retry")
+        else:
+            removed.append(key)
+    if removed:
+        await session.execute(delete(PendingMediaDelete).where(PendingMediaDelete.key.in_(removed)))
         await session.commit()

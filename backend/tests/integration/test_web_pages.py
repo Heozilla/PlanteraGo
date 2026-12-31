@@ -1,3 +1,4 @@
+import json
 import re
 from collections.abc import Callable
 
@@ -7,12 +8,32 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import ConfigError
+from app.core.terms import TERMS_VERSION
 from app.models import User
-from tests.conftest import client_for, make_settings
+from tests.conftest import BACKEND_ROOT, client_for, make_settings
 from tests.factories import make_user
 from tests.integration.trip_helpers import TRIPS, auth_for, create_trip
 
 PLAY_URL = "https://play.google.com/store/apps/details?id=com.planterago.app"
+WEB = BACKEND_ROOT.parent / "web"
+
+
+def test_public_terms_version_matches_acceptance_api() -> None:
+    terms = (WEB / "terms.html").read_text(encoding="utf-8")
+    version = re.search(r"Phiên bản\s+(\d+)\b", terms)
+    assert version and int(version[1]) == TERMS_VERSION
+
+
+def test_public_deletion_links_resolve() -> None:
+    config = json.loads((WEB / "vercel.json").read_text(encoding="utf-8"))
+    assert config["cleanUrls"]
+    assert any(rule["source"] == "/delete-account" for rule in config["rewrites"])
+    privacy = (WEB / "privacy.html").read_text(encoding="utf-8")
+    guide = (WEB / "delete-data.html").read_text(encoding="utf-8")
+    assert 'href="/delete-data"' in privacy
+    assert 'href="/privacy#luu-giu"' in guide and 'id="luu-giu"' in privacy
+    assert 'href="/delete-account"' in guide
+    assert 'href="mailto:' in guide
 
 
 @pytest.fixture
@@ -101,6 +122,9 @@ async def test_delete_account_page_without_google(client: httpx.AsyncClient) -> 
     assert response.status_code == 200
     html = response.text
     assert "Xoá tài khoản" in html
+    assert 'href="https://planterago.test/delete-data"' in html
+    assert 'href="https://planterago.test/privacy#luu-giu"' in html
+    assert "bị xoá ngay" not in html
     assert 'id="password"' in html
     assert "accounts.google.com" not in html
     assert f'nonce="{nonce_of(response)}"' in html

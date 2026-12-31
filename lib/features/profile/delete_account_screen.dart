@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/links.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/primary_button.dart';
 import '../auth/auth_controller.dart';
@@ -54,9 +55,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Xoá tài khoản vĩnh viễn?'),
         content: const Text(
-          'Hồ sơ, ảnh đại diện và danh sách tỉnh đã đến sẽ bị xoá ngay. '
-          'Chuyến đi bạn làm chủ sẽ được chuyển cho thành viên khác; '
-          'nếu chỉ có mình bạn thì chuyến đi bị xoá. Không thể hoàn tác.',
+          'Bạn sẽ mất hồ sơ và nhật ký. Chuyến đi bạn làm chủ sẽ được chuyển cho thành viên khác '
+          'hoặc bị xoá nếu chỉ có mình bạn. Không thể hoàn tác.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
@@ -105,16 +105,30 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Khi xoá tài khoản:', style: theme.textTheme.titleMedium),
+            Text('Khi xoá tài khoản', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             const _Bullet(
-              'Hồ sơ, email, ảnh đại diện, tỉnh đã đến và mọi phiên đăng nhập bị xoá ngay.',
+              'Hồ sơ, email, danh sách tỉnh đã đến và bài nhật ký sẽ bị xoá. '
+              'Mọi phiên đăng nhập sẽ kết thúc.',
             ),
             const _Bullet(
-              'Chuyến đi bạn làm chủ được chuyển cho thành viên khác; nếu chỉ có mình bạn thì bị xoá.',
+              'Chuyến đi bạn làm chủ được chuyển cho thành viên khác. '
+              'Chuyến chỉ có mình bạn sẽ bị xoá.',
             ),
             const _Bullet(
-              'Mục lịch trình bạn đã thêm vẫn giữ cho nhóm, hiện là "Người dùng đã xoá".',
+              'Nhóm giữ lại lịch trình, quỹ, khoản chi, đồ cần mang và ảnh bìa còn dùng.',
+            ),
+            const _Bullet(
+              'Ảnh đại diện và ảnh nhật ký được xoá sau khi xoá tài khoản. '
+              'Nếu có lỗi, tệp sẽ chờ xoá lại. Báo cáo vi phạm có thể được giữ lại.',
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => openPublicPage(context, ref, '/delete-data'),
+              child: const Text('Xoá dữ liệu nhưng giữ tài khoản'),
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => openPublicPage(context, ref, '/privacy#luu-giu'),
+              child: const Text('Xem thời gian lưu giữ dữ liệu'),
             ),
             const SizedBox(height: 20),
             FormErrorBanner(_error),

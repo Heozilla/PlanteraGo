@@ -1,10 +1,11 @@
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 
-from app.models import ContentReport, PendingMediaDelete
+from app.models import ContentReport, PendingMediaDelete, User
 from app.modules.media.storage import FakeStorage
 from app.modules.safety.moderate import clean, handle
 from app.modules.users.service import delete_account
@@ -199,3 +200,43 @@ async def test_failed_account_media_cleanup_retries(session):
     storage = FakeStorage("https://test.invalid")
     await clean(session, storage)
     assert storage.deleted == [key] and not await session.get(PendingMediaDelete, key)
+
+
+async def test_interrupted_account_deletion_preserves_entire_media_batch(client, session):
+    class Interrupted(FakeStorage):
+        async def delete(self, key):
+            raise asyncio.CancelledError
+
+    owner = await make_user(session)
+    trip = await create_trip(client, owner)
+    photos = [photo(owner, "one"), photo(owner, "two")]
+    await add_entry(client, trip, owner, photo_keys=photos)
+    uid = owner.id
+    avatar = f"avatars/{uid}/profile.jpg"
+    owner.avatar_key = avatar
+    await session.commit()
+    with pytest.raises(asyncio.CancelledError):
+        await delete_account(session, owner, Interrupted("https://test.invalid"))
+
+    # Simulate closing a cancelled request. Only committed work can be recovered.
+    await session.rollback()
+    assert await session.get(User, uid) is None
+    expected = {avatar, *photos}
+    assert set(await session.scalars(select(PendingMediaDelete.key))) == expected
+    storage = FakeStorage("https://test.invalid")
+    await clean(session, storage)
+    await clean(session, storage)
+    assert sorted(storage.deleted) == sorted(expected)
+    assert await session.scalar(select(PendingMediaDelete.key)) is None
+
+
+async def test_cleanup_preserves_still_referenced_media(session):
+    user = await make_user(session)
+    key = f"avatars/{user.id}/current.jpg"
+    user.avatar_key = key
+    session.add(PendingMediaDelete(key=key))
+    await session.commit()
+    storage = FakeStorage("https://test.invalid")
+    await clean(session, storage)
+    assert not storage.deleted
+    assert await session.get(PendingMediaDelete, key) is None

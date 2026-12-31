@@ -24,7 +24,7 @@ from app.modules.auth.google import GoogleVerifier, InvalidGoogleToken
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
-    delete_quietly,
+    commit_with_media_deletes,
     require_owned_key,
 )
 from app.modules.users.schemas import DeleteMeIn, MeUpdate
@@ -67,9 +67,8 @@ async def update_me(
             except InvalidMediaKey as exc:
                 raise invalid_media_key() from exc
         user.avatar_key = body.avatar_key
-    await session.commit()
-    if old_avatar and old_avatar != user.avatar_key:
-        await delete_quietly(session, storage, old_avatar)
+    removed = [old_avatar] if old_avatar and old_avatar != user.avatar_key else []
+    await commit_with_media_deletes(session, storage, removed)
 
 
 async def list_provinces(session: AsyncSession) -> list[Province]:
@@ -235,11 +234,6 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
     for trip in dropped:
         await session.delete(trip)
     covers = {trip.cover_key for trip in dropped if trip.cover_key}
-    if covers:
-        # A transferred trip can still reference the same cover.
-        await session.flush()
-        used = await session.scalars(select(Trip.cover_key).where(Trip.cover_key.in_(covers)))
-        files.update(covers.difference(used))
     if user.avatar_key:
         files.add(user.avatar_key)
 
@@ -257,6 +251,4 @@ async def delete_account(session: AsyncSession, user: User, storage: ObjectStora
     )
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
     await session.delete(user)
-    await session.commit()
-    for key in files:
-        await delete_quietly(session, storage, key)
+    await commit_with_media_deletes(session, storage, files, covers=covers)

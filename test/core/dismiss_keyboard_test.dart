@@ -26,7 +26,8 @@ void main() {
     await tester.pump();
     expect(fieldFocused(tester), isTrue);
 
-    await tester.tap(find.byKey(const Key('empty')));
+    // The empty spacer provides coordinates. Its ancestor handles the gesture.
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('empty'))));
     await tester.pump();
     expect(fieldFocused(tester), isFalse);
   });

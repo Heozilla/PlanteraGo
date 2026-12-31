@@ -16,6 +16,7 @@ import 'package:planterago/features/provinces/visited_repository.dart';
 import 'package:planterago/main.dart';
 
 import '../../core/fake_adapter.dart';
+import '../../support/fake_photos.dart';
 import '../auth/auth_screens_test.dart' show FakeAuthRepository, FakeGoogleAuth;
 import '../provinces/province_map_test.dart' show FakeVisitedRepository;
 
@@ -77,6 +78,7 @@ class Harness {
   final MemoryTokenStore store;
   final google = FakeGoogleAuth();
   final links = FakeLinks();
+  final photos = FakePhotos();
 
   late final ProviderContainer container = ProviderContainer(
     overrides: [
@@ -86,6 +88,7 @@ class Harness {
       googleAuthProvider.overrideWithValue(google),
       profileRepositoryProvider.overrideWithValue(profile),
       linkOpenerProvider.overrideWithValue(links),
+      ...photos.overrides,
       visitedRepositoryProvider.overrideWithValue(FakeVisitedRepository()),
     ],
   );
@@ -176,6 +179,20 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Xoá tài khoản'), findsOneWidget);
+  });
+
+  testWidgets('avatar preview stays local until save', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+    await h.tapKey('me.edit');
+    await h.tapText('Đổi ảnh');
+    await h.tapText('Gỡ ảnh');
+    await h.tapText('Đổi ảnh');
+    expect(h.photos.uploads, isEmpty);
+    expect(h.profile.calls, isEmpty);
+    await h.tapKey('profile.save');
+    expect(h.photos.uploads, ['avatar']);
+    expect(h.profile.calls, ['update null avatar/1.png false']);
   });
 
   testWidgets('edit_profile_saves_name', (tester) async {
@@ -300,6 +317,20 @@ void main() {
     expect(await h.store.access(), isNull);
     expect(h.auth.calls, contains('logout'));
     expect(h.location, startsWith('/login'));
+  });
+
+  testWidgets('deletion guidance opens without starting an account deletion', (tester) async {
+    final h = Harness(tester, me());
+    await h.open();
+    await h.tapText('Xoá tài khoản');
+    await h.tapText('Xoá dữ liệu nhưng giữ tài khoản');
+    await h.tapText('Xem thời gian lưu giữ dữ liệu');
+    expect(h.links.opened, [
+      Uri.parse('$publicWebUrl/delete-data'),
+      Uri.parse('$publicWebUrl/privacy#luu-giu'),
+    ]);
+    expect(h.profile.calls, isEmpty);
+    expect(await h.store.access(), isNotNull);
   });
 
   testWidgets('privacy_link_opens_public_url', (tester) async {

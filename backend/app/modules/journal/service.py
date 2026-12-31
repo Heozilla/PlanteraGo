@@ -16,7 +16,7 @@ from app.modules.journal.schemas import JournalCreate, JournalOut, JournalUpdate
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
-    delete_quietly,
+    commit_with_media_deletes,
     require_owned_key,
 )
 
@@ -203,10 +203,8 @@ async def update_entry(
         raise _validation("Hãy viết vài dòng hoặc thêm ít nhất một ảnh")
     entry.updated_at = func.clock_timestamp()  # type: ignore[assignment]
     trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
-    await session.commit()
+    await commit_with_media_deletes(session, storage, removed)
     await session.refresh(entry)
-    for key in removed:
-        await delete_quietly(session, storage, key)
     return _out(storage, entry, user.display_name, access)
 
 
@@ -220,9 +218,7 @@ async def delete_entry(
     photos = list(entry.photo_keys)
     await session.delete(entry)
     trip.journal_changed_at = func.clock_timestamp()  # type: ignore[assignment]
-    await session.commit()
-    for key in photos:
-        await delete_quietly(session, storage, key)
+    await commit_with_media_deletes(session, storage, photos)
 
 
 async def discard_unused_photos(
@@ -243,6 +239,4 @@ async def discard_unused_photos(
         select(JournalEntry.photo_keys).where(JournalEntry.photo_keys.has_any(array(mine)))
     )
     used = {k for keys_ in used_rows for k in keys_}
-    for key in mine:
-        if key not in used:
-            await delete_quietly(session, storage, key)
+    await commit_with_media_deletes(session, storage, set(mine) - used)

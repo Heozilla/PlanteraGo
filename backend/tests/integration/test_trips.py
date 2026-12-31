@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Place, User
+from app.models import PendingMediaDelete, Place, User
 from app.modules.media.storage import FakeStorage, get_storage
 from tests.conftest import client_for
 from tests.factories import add_member, make_user
@@ -184,6 +184,23 @@ async def test_patch_trip_updates_fields(
     assert body["version"] == 2
     assert body["cover_url"] == f"{MEDIA}/{new_cover}"
     assert storage.deleted == [old_cover]
+
+
+async def test_shared_cover_removed_only_after_last_trip_releases_it(
+    client: httpx.AsyncClient, owner: User, storage: FakeStorage, session: AsyncSession
+) -> None:
+    cover = f"covers/{owner.id}/shared.jpg"
+    first = await create_trip(client, owner, cover_key=cover)
+    second = await create_trip(client, owner, cover_key=cover)
+    for trip, expected in [(first, []), (second, [cover])]:
+        response = await client.patch(
+            f"{TRIPS}/{trip['id']}",
+            json={"version": trip["version"], "cover_key": None},
+            headers=auth_for(owner),
+        )
+        assert response.status_code == 200, response.text
+        assert storage.deleted == expected
+        assert await session.get(PendingMediaDelete, cover) is None
 
 
 async def test_patch_trip_checks_merged_dates(client: httpx.AsyncClient, owner: User) -> None:

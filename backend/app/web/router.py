@@ -128,7 +128,14 @@ async def delete_account_page(request: Request) -> HTMLResponse:
         connect_src += f" {gsi}"
         frame_src = gsi
         style_src += f" {gsi}style"
-    body = _fill(_template("delete_account.html"), {"google_block": google_block, "nonce": nonce})
+    body = _fill(
+        _template("delete_account.html"),
+        {
+            "google_block": google_block,
+            "nonce": nonce,
+            "web": html.escape(request.app.state.settings.public_web_url.rstrip("/")),
+        },
+    )
     csp = (
         f"default-src 'none'; script-src {script_src}; connect-src {connect_src}; "
         f"frame-src {frame_src}; style-src {style_src}; img-src 'self' data:; "

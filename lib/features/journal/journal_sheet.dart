@@ -138,8 +138,13 @@ class JournalSheetState extends ConsumerState<JournalSheet> {
     });
     try {
       final key = await _uploader.upload(file, purpose: 'journal');
+      if (!mounted) {
+        // The sheet closed before dispose could see this upload.
+        await _uploader.discard([key]);
+        return;
+      }
       _uploaded.add(key);
-      if (mounted) setState(() => _photos.add(_Photo(key: key, path: file.path)));
+      setState(() => _photos.add(_Photo(key: key, path: file.path)));
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

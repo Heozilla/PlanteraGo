@@ -6,6 +6,7 @@
 - Kiểm tra migration `0016` trên môi trường thử nghiệm. Workflow `migrate.yml` chạy trên `main` khi đường dẫn migration thay đổi. Kiểm tra kết quả trước khi cho ứng dụng dùng API mới. Lên lịch cập nhật cho người dùng 1.0.10 vì bản cũ không có bước đồng ý điều khoản.
 - Công cụ chỉ chạy từ thư mục `backend` trên máy quản trị có cấu hình riêng. Không có API quản trị công khai. Chỉ cấp quyền truy cập cơ sở dữ liệu và kho tệp cho người được uỷ quyền. Giữ bí mật ngoài Git và ngoài lịch sử lệnh. Xác minh đúng môi trường, cơ sở dữ liệu và kho ảnh trước khi chạy. Khi xử lý kho thật phải dùng `APP_ENV=prod` và `STORAGE_PROVIDER=r2`.
 - Chạy `cleanup` hằng ngày bằng lịch vận hành riêng và theo dõi mã thoát. Lệnh này thử xoá lại ảnh và dọn báo cáo đã đóng quá 30 ngày. Repo chưa kích hoạt lịch trên máy chủ của bạn.
+- Kiểm tra hộp thư ghi trên [trang xoá từng loại dữ liệu](../web/delete-data.html). Xác minh người yêu cầu và phạm vi dữ liệu trước khi xử lý. Nếu họ muốn giữ tài khoản, chỉ xử lý các mục được yêu cầu. Không yêu cầu mật khẩu hoặc mã đăng nhập qua email.
 
 ## Xử lý từng trường hợp
 
@@ -30,7 +31,7 @@ uv run python -m app.modules.safety.moderate review REPORT_UUID
 - Kiểm tra quyền sở hữu, bối cảnh và đối tượng trước khi quyết định. Ghi lý do ngắn gọn, không ghi thông tin riêng tư trong lệnh. Máy chủ không cho gỡ theo báo cáo cũ khi nội dung đã đổi hoặc biến mất. Khi đó xác minh lại, đề nghị báo cáo mới nếu cần và đóng báo cáo cũ có ghi lý do.
 - Báo cáo ảnh chỉ gỡ ảnh đã chọn. Bài không còn chữ hoặc ảnh sẽ bị gỡ. Gỡ bài sẽ gỡ cả ảnh của bài. Gỡ hồ sơ đặt lại tên và ảnh đại diện. Gỡ lời mời thu hồi cả mã và liên kết đó. Gỡ thông tin chuyến đặt lại tên, bìa và điểm đến. Gỡ mục lịch trình thay tiêu đề và bỏ ghi chú, ghim. Đồ cần mang và khoản chi chỉ đổi tiêu đề, giữ nguyên số tiền. Kiểm tra kỹ trước khi gỡ vì thao tác không hoàn tác bằng `restore`.
 - Chỉ hạn chế qua báo cáo hồ sơ hoặc nhật ký. Chủ chuyến hoặc người tạo mục chung có thể khác người sửa cuối. Nếu người dùng khiếu nại, kiểm tra mã tài khoản và căn cứ trong hệ thống nội bộ trước khi gỡ hạn chế. Tuyệt đối không tiết lộ danh tính người gửi.
-- Khi thao tác kho tệp lỗi sau khi lưu quyết định, kiểm tra hàng đợi `pending_media_deletes` và chạy `cleanup`. Ảnh đã lưu trên máy ngoại tuyến, ảnh có đường dẫn công khai và tệp PDF đã chia sẻ có thể còn tồn tại. Kiểm tra lại bằng tài khoản khác sau đồng bộ.
+- Khi kho tệp gặp lỗi hoặc tiến trình bị ngắt sau khi lưu thay đổi, kiểm tra hàng đợi `pending_media_deletes` và chạy `cleanup`. Hàng đợi dùng chung cho kiểm duyệt, thay ảnh, xoá nhật ký và xoá tài khoản. Lệnh kiểm tra lại các tham chiếu trước khi xoá tệp. Nếu lệnh báo lỗi, kiểm tra kết nối và quyền của kho ảnh rồi chạy lại. Kiểm tra lại bằng tài khoản khác sau đồng bộ. Ảnh đã lưu trên máy ngoại tuyến và tệp PDF đã chia sẻ có thể còn tồn tại.
 
 ## Kiểm thử trước khi gửi bản
 

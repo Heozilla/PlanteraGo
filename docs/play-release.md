@@ -55,7 +55,8 @@ File ra ở `build/app/outputs/bundle/release/app-release.aab`. Mỗi lần tả
    - **Quảng cáo:** Không có quảng cáo.
    - **Quyền truy cập ứng dụng:** cần đăng nhập → cung cấp một tài khoản thử (email + mật khẩu) cho người duyệt, có sẵn một chuyến đi mẫu.
    - **Đối tượng mục tiêu:** 13 tuổi trở lên (không nhắm tới trẻ em).
-   - **Xoá tài khoản:** có xoá trong app; URL web `https://<WEB_DOMAIN>/delete-account`.
+   - **Xoá tài khoản** trong ứng dụng và tại `https://<WEB_DOMAIN>/delete-account`.
+   - **Xoá từng loại dữ liệu và giữ tài khoản** tại `https://<WEB_DOMAIN>/delete-data`. Chỉ khai báo đường dẫn này sau khi kiểm tra trang đã mở được từ bên ngoài và hộp thư hỗ trợ có người tiếp nhận.
    - **Xếp hạng nội dung:** mục 5. **An toàn dữ liệu:** mục 4.
    - Rà lại từng biểu mẫu theo chức năng thực tế, đặc biệt phần quỹ chung và chi tiêu.
 
@@ -120,7 +121,9 @@ Khi thay đổi quy tắc, tăng phiên bản trong `web/terms.html` và `backen
 - [ ] `flutter analyze` và `flutter test` không lỗi; backend `uv run pytest -q` xanh.
 - [ ] Bản `.aab` ký bằng upload key (không phải debug).
 - [ ] Thử trên máy thật: đăng nhập email và Google, tạo chuyến đi, mời bằng mã và link, bản đồ và tuyến đường, xoá tài khoản.
-- [ ] Trang `/terms`, `/privacy`, `/delete-account`, `/.well-known/assetlinks.json` truy cập được.
+- [ ] Trang `/terms`, `/privacy`, `/delete-account`, `/delete-data`, `/.well-known/assetlinks.json` truy cập được.
+- [ ] Mở hướng dẫn xoá từng mục và mục lưu giữ dữ liệu từ ứng dụng và trang xoá tài khoản. Kiểm tra cả hai liên kết khi chưa đăng nhập trên trình duyệt. Mở hướng dẫn không được làm mất phiên đăng nhập trong ứng dụng.
+- [ ] Dùng tài khoản và kho R2 thử nghiệm để kiểm tra xoá ảnh đại diện, ảnh nhật ký và tài khoản. Xác nhận tệp đã biến mất khỏi kho, ảnh bìa của chuyến được chuyển chủ vẫn mở được và không còn yêu cầu xoá bị kẹt sau khi chạy `cleanup`.
 - [ ] Đối chiếu phiên bản ở đầu `/terms` với phiên bản máy chủ ghi nhận khi người dùng đồng ý. Kiểm tra cả tài khoản cũ, đăng ký email và đăng nhập Google trước khi tạo nội dung hoặc tải ảnh.
 - [ ] Thử báo cáo nội dung và thành viên ngay trong ứng dụng, kiểm tra nơi tiếp nhận và xử lý. Xác nhận có người theo dõi hộp thư liên hệ trên `/terms`.
 - [ ] Khai báo An toàn dữ liệu vẫn đúng với tính năng của bản này.

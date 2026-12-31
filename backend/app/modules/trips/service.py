@@ -16,7 +16,7 @@ from app.models import ItineraryItem, Place, Province, Trip, TripBan, TripMember
 from app.modules.media.storage import (
     InvalidMediaKey,
     ObjectStorage,
-    delete_quietly,
+    commit_with_media_deletes,
     media_url,
     require_owned_key,
 )
@@ -220,14 +220,9 @@ async def update_trip(
     # Taken while holding the row lock: the changes feed relies on it (see itinerary service).
     trip.updated_at = func.clock_timestamp()  # type: ignore[assignment]
 
-    await session.commit()
+    removed = [old_cover] if old_cover and old_cover != trip.cover_key else []
+    await commit_with_media_deletes(session, storage, covers=removed)
     await session.refresh(trip)
-    if (
-        old_cover
-        and old_cover != trip.cover_key
-        and not await session.scalar(select(Trip.id).where(Trip.cover_key == old_cover).limit(1))
-    ):
-        await delete_quietly(session, storage, old_cover)
     return await trip_out(session, storage, trip, access.member.role, access.member.user_id)
 
 

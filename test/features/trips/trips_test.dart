@@ -8,6 +8,7 @@ import 'package:planterago/features/trips/trip_form_screen.dart';
 import 'package:planterago/features/trips/trips_repository.dart';
 
 import '../../support/app_harness.dart';
+import '../../support/fake_photos.dart';
 
 Map<String, dynamic> tripJson({
   String id = 't1',
@@ -240,6 +241,30 @@ void main() {
     await h.tapText('Tiếp');
     await h.tapText('Xong');
     expect(find.text('12/01 – 15/01/2027 · 4 ngày'), findsOneWidget);
+  });
+
+  testWidgets('cover preview stays local and retry reuses the uploaded cover', (tester) async {
+    final repo = FakeTripsRepository([tripJson()]);
+    repo.nextUpdateError = const ApiError(code: 'network', message: 'Thử lại');
+    final photos = FakePhotos();
+    final h = AppHarness(
+      tester,
+      overrides: [
+        tripsRepositoryProvider.overrideWithValue(repo),
+        tripCacheProvider.overrideWithValue(MemoryTripCache()),
+        ...photos.overrides,
+      ],
+    );
+    await h.open('/trips/t1/edit');
+    await h.tapText('Thêm ảnh bìa');
+    await h.tapText('Đổi ảnh bìa');
+    expect(photos.uploads, isEmpty);
+    await h.tapKey('trip.save');
+    expect(repo.updates.single['cover_key'], 'trip_cover/1.png');
+    await h.tapKey('trip.save');
+    expect(repo.updates.last['cover_key'], 'trip_cover/1.png');
+    expect(photos.uploads, ['trip_cover']);
+    expect(h.location, '/trips/t1');
   });
 
   testWidgets('edit_conflict_409_shows_reload_dialog', (tester) async {
